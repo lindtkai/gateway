@@ -1,0 +1,66 @@
+# ---- 构建 / 仿真产物 ----
+# 所有产物统一收在 out/（build / release / log / wave），整棵不入库
+out/
+*.vcd
+*.wlf
+*.fsdb
+*.ghw
+*.vpd
+transcript
+vsim.wlf
+modelsim.ini
+
+# ---- 综合 / 实现中间文件 ----
+*.jou
+*.log
+*.str
+*.bit
+*.sof
+*.rbf
+*.bin
+*.sbit
+*.sof.incremental
+db/
+incremental_db/
+*.qws
+*.qpg
+*.ddb
+*_htm/
+*_qsys/
+*_sim/
+*_syn/
+*.rpt
+*.summary
+*.smsg
+
+# ---- Vivado ----
+*.xpr
+*.xpe
+.Xil/
+*.dcp
+*.ltx
+.hw/
+.cache/
+*.hwdef
+*.ip_user_files/
+*_sim_netlist.v
+*_sim_netlist.vhdl
+*.backup.log
+
+# ---- Quartus ----
+*.qpf
+*.qsf
+*.qws
+*.sld
+*.pof
+*.sopcinfo
+greybox_tmp/
+output_files/
+
+# ---- 编辑器 / 系统 ----
+.vscode/
+.idea/
+*.swp
+*~
+.DS_Store
+Thumbs.db
