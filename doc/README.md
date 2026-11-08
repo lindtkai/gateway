@@ -66,23 +66,4 @@ doc/
 
 `doc/` 根目录**只允许**放 `README.md`，禁止散装文档；**禁止**再新建 `doc/md/` 这一层；**禁止**把需求/技术/寄存器手册和工程组文件放在同一目录。
 
-## 旧路径映射
 
-### 2026-11-07 第二次调整（工程组收拢）
-
-| 上一版路径 | 现路径 |
-| --- | --- |
-| `doc/00-standards/*`（工程规范、fpga编写代码规范、00-directory-structure） | `doc/00-engineering/` 同名文件 |
-| `doc/40-process/修改记录.md`、`工作状态.md` | `doc/00-engineering/` 同名文件 |
-| `doc/50-proposals/` | `doc/40-proposals/` |
-
-### 2026-11-07 第一次调整（取消 `doc/md/` 扁平层）
-
-| 旧路径 | 现路径 |
-| --- | --- |
-| `doc/md/工程规范.md`、`fpga编写代码规范.md`、`00-directory-structure.md` | `doc/00-engineering/` 同名文件 |
-| `doc/md/需求手册.md` | `doc/10-requirements/需求手册.md` |
-| `doc/md/技术手册.md` | `doc/20-design/技术手册.md` |
-| `doc/md/寄存器手册.md` | `doc/30-registers/寄存器手册.md` |
-| `doc/md/修改记录.md`、`工作状态.md` | `doc/00-engineering/` 同名文件 |
-| `doc/md/方案/` | `doc/40-proposals/` |
