@@ -74,7 +74,7 @@ v1.1  2026-12-24  lindt  按《fpga编写代码规范》v1.4 整改：端口/参数按列对齐、
 11. 老源码信号兼容对照（B 方案逐份移植约束，DEC-43）：
   delay_50ms_cnt 保留名但语义由固定 50ms 改为 3.5 字符自适应超时（DEC-32）；
   rx_delay_time  保留端口不参与判定；uart_mode / uart_485_422_sel 保留兼容；
-  rx_data_fifo / rx_length_fifo 由 Xilinx 原语替换为 rtl/common/async_fifo；
+  rx_data_fifo / rx_length_fifo 由 Xilinx 原语替换为 rtl/uart/ip/async_fifo；
   状态机由 cur_state/nxt_state 二段式改为 cur_state/nxt_state 三段式（§11）。
 12. 本文件落实的 A1 决策索引：
   DEC-11/31 默认 115200(1085) 与软件可配波特率；DEC-12 1440B 单帧上限；
@@ -313,7 +313,7 @@ module asy_uart_rx (
     而非回压或逐字节丢弃（DEC-14），因为回压无法作用于物理串口线路，
     逐字节丢弃会让上层按错误帧长拆解后续所有帧。
     字节 FIFO：sys_clk 写、rx_fifo_clk 读，格雷码指针两级同步完成 CDC；
-    A1 2048B 接收缓存（DEC-13）：以 rtl/common/async_fifo 替代老源码 Xilinx rx_data_fifo，
+    A1 2048B 接收缓存（DEC-13）：以 rtl/uart/ip/async_fifo 替代老源码 Xilinx rx_data_fifo，
     满标志接出用于整帧丢包，占用深度不接出以节省比较逻辑
     保持 wr_en/rd_en/din/dout/full/empty 语义不变，仅去除厂商原语依赖。
     CDC 路径：sys_clk 写域 → rx_fifo_clk 读域，格雷码指针两级同步，
@@ -345,7 +345,7 @@ module asy_uart_rx (
     /*
     帧长 FIFO：与字节 FIFO 同写域、同读域，写序由 rx_finish 与 rx_fifo_wren 错开保证；
     11 位宽度覆盖 1440B 单帧上限，64 深度沿用老源码以控制 BRAM 占用；
-    以 rtl/common/async_fifo 替代 Xilinx rx_length_fifo 原语
+    以 rtl/uart/ip/async_fifo 替代 Xilinx rx_length_fifo 原语
     帧长 FIFO 同样跨 sys_clk→rx_fifo_clk 域，与字节 FIFO 保持写序一致
     */
     async_fifo #(  // 11bit x 64 帧长缓存

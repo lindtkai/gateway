@@ -31,7 +31,7 @@ eth_tx_top 在 gmii_clk 读侧按帧长取字节，封装为 UDP/IP 帧并经 eth_tx_ifs
    封装逻辑与两套 FIFO 读口竞争，也消除 AXIS 分支独有的 s_mac/d_mac 未驱动问题。
 2. 时钟域：rx_clk_asyc（A1 统一 125M）驱动 UART 采样与 FIFO 写侧；
    gmii_clk 驱动 FIFO 读侧与 UDP/IP/GMII 封装，rx_fifo_clk 接 gmii_clk
-   使 asy_uart_rx 的读口与 eth_tx_top 同域。双口 FIFO 由 rtl/common/async_fifo
+   使 asy_uart_rx 的读口与 eth_tx_top 同域。双口 FIFO 由 rtl/uart/ip/async_fifo
    完成 CDC，禁止把单拍多比特信号直接打拍过域。
 3. 字节 FIFO 与帧长 FIFO 必须成对读取：帧长 FIFO 非空代表一帧已按 3.5 字符
    超时收齐，下游先取帧长再按长度连续取字节，避免把半帧错误封装成 UDP 包。

@@ -156,7 +156,7 @@ module tb_axi_eth2uart_uart2eth;
      1) s_axi_aclk=100MHz 驱动 AXI 配置、UART 采样与 asy_uart_tx 发送状态机；
      2) gmii_clk=125MHz 驱动 GMII 收发、eth_rx_top 写侧与 asy_uart_rx 的
         FIFO 读侧；两域频率比为 5:4，属于异步时钟关系；
-     3) 所有跨时钟数据都经 rtl/common/async_fifo 的格雷码指针传递，
+     3) 所有跨时钟数据都经 rtl/uart/ip/async_fifo 的格雷码指针传递，
         因此本台复位时错开释放两个域，避免 FIFO 两侧同步链未完成即写入数据；
      4) PRB-023 删除 axis_aclk 后，以太网侧不再存在第三套时钟与第三类
         跨时钟域路径，CDC 约束与时序收敛分析显著简化。

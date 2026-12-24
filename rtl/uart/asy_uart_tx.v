@@ -191,7 +191,7 @@ module asy_uart_tx(
     /*
     ---------------------------------------------------------------
     tx send fifo
-    A1 2048B 发送缓存（DEC-13）：以 rtl/common/sync_fifo 替代老源码 Xilinx tx_fifo，
+    A1 2048B 发送缓存（DEC-13）：以 rtl/uart/ip/sync_fifo 替代老源码 Xilinx tx_fifo，
     单时钟域 125M 工作，保持 wr_en/rd_en/din/dout/full/empty 语义不变。
     */
     sync_fifo #(  // 8bit x 2048 发送缓存

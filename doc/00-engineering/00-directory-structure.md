@@ -109,6 +109,8 @@
 
 **放什么**：与具体业务无关、可跨项目复用的纯 RTL 小件——异步 FIFO、CDC 两级同步器、复位同步器、分频/倍频、边沿检测、跨时钟握手、CRC 并行计算、Gray 码转换等。
 
+**当前状态**：目前仅 UART 子系统例化自研 FIFO（`async_fifo.v`、`sync_fifo.v`），已按 PRB-028 就近移入 `rtl/uart/ip/`；本目录暂空，待出现跨子系统复用需求时迁回。
+
 **与 `rtl/core/` 的区别**：`core/` 是"这个项目要做什么"，`common/` 是"任何项目都可能用到什么"。放进来的东西应当能独立单元测试，且不依赖 `core/` 里任何模块。
 
 **与 `rtl/lib/` 的区别**：`common/` 是本工程自己写的、可综合的；`rtl/lib/` 是别人写的，或不可综合的参考实现。
@@ -117,7 +119,7 @@
 
 ### `rtl/ip/` 与 `rtl/uart/ip/` — IP 核
 
-**放什么**：IP 的配置文件与例化模板，如 Vivado 的 `.xci`、Quartus 的 `.ip`/`.qsys`、Gowin IP 的配置，以及例化所需的端口说明。
+**放什么**：IP 的配置文件与例化模板，如 Vivado 的 `.xci`、Quartus 的 `.ip`/`.qsys`、Gowin IP 的配置，以及例化所需的端口说明；**UART 专用自研 FIFO RTL**（`async_fifo.v`、`sync_fifo.v`，PRB-028 从 `rtl/common/` 就近迁入）也放此处，来源与例化位置记于 `source.md`。
 
 **按子系统归置**：`rtl/ip/` 放跨子系统或暂未归属的 IP；**UART 用到的 IP 统一放 `rtl/uart/ip/`**（每个 IP 一个同名子目录，含 `.xci`/`.veo`/`.vho`，并附 `source.md` 记录来源、参数与例化位置）。其余子系统如需独占 IP，按同一规则建 `<子系统>/ip/`。
 
