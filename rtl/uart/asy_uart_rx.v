@@ -931,10 +931,10 @@ module asy_uart_rx (
             rx_finish <= 1'b0;
         end else if (delay_50ms_cnt > rx_frame_timeout &&
                      cur_state == RX_STATE_IDLE && !rx_frame_oversize) begin  // 越界帧不提交长度
-                /*
-                仅在 RX_STATE_IDLE 且字符间隔超时且未越界时提交帧长：
-                若处于数据位采样中，超时条件即使满足也不能截断正在接收的字节
-                */
+            /*
+            仅在 RX_STATE_IDLE 且字符间隔超时且未越界时提交帧长：
+            若处于数据位采样中，超时条件即使满足也不能截断正在接收的字节
+            */
             rx_finish <= 1'b1;  // 帧结束脉冲，通知上层读取帧长
         end else begin
             rx_finish <= 1'b0;
