@@ -145,6 +145,8 @@
 
 **放什么**：`tb_<被测模块名>.v`，与被测模块一一对应，包含激励生成、时钟复位产生、断言/自查（`$display`、`$error` 或自建 scoreboard）。
 
+**子系统就近归置**：UART 子系统自带 testbench 放 `rtl/uart/tb/`（按用户要求，与 `rtl/uart/ip/` 同级）；其余新增 testbench 放 `sim/tb/`。
+
 **不放什么**：设计源码（哪怕是为了绕过综合限制抄一份）、波形文件。
 
 **要求**：能无人值守跑完并给出 pass/fail 结论（用 `$finish` + 退出码或日志关键字），这样 `prj/script/` 里的回归脚本才有意义。
@@ -228,7 +230,7 @@ prj/
 
 1. 要综合进芯片吗？→ 是：`rtl/`（自己写的进 `core/`/`common/`/`top/`，复用的第三方进 `rtl/lib/`，厂商 IP 进 `rtl/ip/`）
 2. 只在仿真时用（模型、VIP、厂商库）？→ `sim/models/`
-3. 是激励与自查？→ `sim/tb/`
+3. 是激励与自查？→ `sim/tb/`（UART 子系统的 tb 放 `rtl/uart/tb/`）
 4. 是给别人看的说明？→ `doc/`（按 §二 的分类选子目录：与工程本身相关→`00-engineering`、需求→`10-requirements`、报文协议→`15-protocols`、设计→`20-design`、寄存器→`30-registers`）
 5. 是工具工程配置或约束？→ `prj/<工具>/`、`prj/constraints/`
 6. 是"怎么跑"的命令？→ `prj/script/`
@@ -236,7 +238,7 @@ prj/
 
 ## 四、跨目录约定
 
-- **一个模块一个文件**，文件名 = 模块名（小写加下划线），`rtl` 与 `sim/tb` 用 `tb_` 前缀对应：`rtl/core/uart_rx.v` ↔ `sim/tb/tb_uart_rx.v`
+- **一个模块一个文件**，文件名 = 模块名（小写加下划线），`rtl` 与 `sim/tb` 用 `tb_` 前缀对应：`rtl/core/uart_rx.v` ↔ `sim/tb/tb_uart_rx.v`；UART 子系统 tb 就近对应 `rtl/uart/` ↔ `rtl/uart/tb/`
 - **时钟复位统一**：`clk_<域>`、`rst_n`（低有效）/ `rst`（高有效），全工程不得混用
 - **参数常量**：`UPPER_SNAKE_CASE`，集中放各模块 `parameter` 或 `rtl/lib/` 下的公共 `.vh` 头文件（Verilog-2005，**禁止 `.sv`/`.svh`**）
 - **端口命名**：输入无前缀、输出无前缀，避免 `i_`/`o_` 之外的第二套风格；同一信号在不同层级保持同名，减少连线错误
