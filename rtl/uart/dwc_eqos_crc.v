@@ -1,56 +1,62 @@
-//=============================================================================
-// 文件名    : dwc_eqos_crc.v
-// 文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/DWC_eqos_crc.v
-//             规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
-// 功能      : 以太网 CRC32 校验计算单元（老串口 IP 内部 GMII 路径）
-// 创建日期  : 2026-12-24 20:20
-// 最后修改  : 2026-12-24 20:20
-// 语言      : Verilog-2005
-// 版本      : v1.0
-// 作者      : lindt
-//-----------------------------------------------------------------------------
-// 修订记录
-// v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
-//                               声明、逐段注释、清除调试属性、GB2312 编码；
-//                               阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
-// v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功能与接口不变
-//=============================================================================
+/*
+=============================================================================
+文件名    : dwc_eqos_crc.v
+文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/DWC_eqos_crc.v
+            规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
+功能      : 以太网 CRC32 校验计算单元（老串口 IP 内部 GMII 路径）
+创建日期  : 2026-12-24 20:20
+最后修改  : 2026-12-24 20:20
+语言      : Verilog-2005
+版本      : v1.0
+作者      : lindt
+-----------------------------------------------------------------------------
+修订记录
+v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
+                              声明、逐段注释、清除调试属性、GB2312 编码；
+                              阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
+v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功能与接口不变
+=============================================================================
+*/
 【模块设计说明】以太网 MAC 帧 CRC32 校验单元，按 GMII 字节流在线计算多项式校验值并与帧尾 FCS 比对。
 data_valid 推进 CRC 移位，reset_crc 在帧起始清零；crc_match 指示校验结果，供接收侧丢包判决。
 本模块为老 IP 内部 GMII 路径组件，B 方案原号移植并规范化，接口与时序保持等价。
 
-// 规范化说明：
-//   1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
-//   2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
-//   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
-//   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
-//  ------------------------------------------------------------------------
-//                            ALL RIGHTS RESERVED
-//  This software and the associated documentation are confidential and
-//  proprietary to Synopsys, Inc.  Your use or disclosure of this
-//  software is subject to the terms and conditions of a written
-//  license agreement between you, or your company, and Synopsys, Inc.
-// The entire notice above must be reproduced on all authorized copies.
-// Component Name   : DWC_ether_qos
-// Component Version: 5.10a
-// Release Type     : GA
-//  ------------------------------------------------------------------------
+/*
+规范化说明：
+  1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
+  2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
+  3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
+  4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
+ ------------------------------------------------------------------------
+                           ALL RIGHTS RESERVED
+ This software and the associated documentation are confidential and
+ proprietary to Synopsys, Inc.  Your use or disclosure of this
+ software is subject to the terms and conditions of a written
+ license agreement between you, or your company, and Synopsys, Inc.
+The entire notice above must be reproduced on all authorized copies.
+Component Name   : DWC_ether_qos
+Component Version: 5.10a
+Release Type     : GA
+ ------------------------------------------------------------------------
+*/
 
-//--------------------------------------------------------------------------
-// $Id: //dwh/ethernet_iip/dev/ETHER_QOS_5_10A/src/mac/DWC_eqos_crc.v#4 $
-// Release version :  5.10a
-// Date             :        $Date: 2017/06/05 $
-// File Version     :        $Revision: #4 $
-//--
-//--------------------------------------------------------------------------
-//--  The entire notice above must be reproduced on all authorized copies.
-// MODULE:
-// CRC Generator/Checker (dwc_eqos_crc.v)
-// DESCRIPTION:
-// This module generates a 32 bit CRC for the 8-bit data and also indicates
-//--------------------------------------------------------------------------
-//`include "../DWC_ether_qos_params.v"
-//`include "../DWC_ether_qos_cc_constants.v"
+/*
+--------------------------------------------------------------------------
+$Id: //dwh/ethernet_iip/dev/ETHER_QOS_5_10A/src/mac/DWC_eqos_crc.v#4 $
+Release version :  5.10a
+Date             :        $Date: 2017/06/05 $
+File Version     :        $Revision: #4 $
+--
+--------------------------------------------------------------------------
+--  The entire notice above must be reproduced on all authorized copies.
+MODULE:
+CRC Generator/Checker (dwc_eqos_crc.v)
+DESCRIPTION:
+This module generates a 32 bit CRC for the 8-bit data and also indicates
+--------------------------------------------------------------------------
+`include "../DWC_ether_qos_params.v"
+`include "../DWC_ether_qos_cc_constants.v"
+*/
 module dwc_eqos_crc (
 					 clk_crc_i,
                     rst_clk_crc_n,

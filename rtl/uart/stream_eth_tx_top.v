@@ -1,28 +1,32 @@
-//=============================================================================
-// 文件名    : stream_eth_tx_top.v
-// 文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/stream_eth_tx_top.v
-//             规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
-// 功能      : 老 IP AXIS 流模式以太网发送顶层
-// 创建日期  : 2026-12-24 20:20
-// 最后修改  : 2026-12-24 20:20
-// 语言      : Verilog-2005
-// 版本      : v1.0
-// 作者      : lindt
-//-----------------------------------------------------------------------------
-// 修订记录
-// v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
-//                               声明、逐段注释、清除调试属性、GB2312 编码；
-//                               阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
-//=============================================================================
+/*
+=============================================================================
+文件名    : stream_eth_tx_top.v
+文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/stream_eth_tx_top.v
+            规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
+功能      : 老 IP AXIS 流模式以太网发送顶层
+创建日期  : 2026-12-24 20:20
+最后修改  : 2026-12-24 20:20
+语言      : Verilog-2005
+版本      : v1.0
+作者      : lindt
+-----------------------------------------------------------------------------
+修订记录
+v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
+                              声明、逐段注释、清除调试属性、GB2312 编码；
+                              阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
+=============================================================================
+*/
 【模块设计说明】AXIS 流模式以太网发送顶层（老 IP 兼容保留，A1 使用 GMII 路径）：
 与 eth_tx_top 共用 UDP/IP 组包逻辑，输出侧改接 eth_tx_ifs_stream 与 fifo_ethtx_ready，
 以 AXIS ready/valid 握手输出字节流；DEC-42 口径下不引入该通路到 A1 网关顶层。
 
-// 规范化说明：
-//   1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
-//   2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
-//   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
-//   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
+/*
+规范化说明：
+  1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
+  2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
+  3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
+  4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
+*/
 `timescale 1 ns / 1 ps
 
 module stream_eth_tx_top(
@@ -40,8 +44,10 @@ module stream_eth_tx_top(
     input  wire  [7:0]  rs232_data_in         ,
 
     input            rs232_fream_leng_empty,
-    //axi stream port
-    //MAC port
+    /*
+    axi stream port
+    MAC port
+    */
     output wire         s_mac_en              ,
     output wire         d_mac_en              ,
     output wire  [47:0] s_mac                 ,
@@ -397,8 +403,10 @@ always @(posedge gmii_clk) begin
 				   udp_data_en_o    <= 1'b1                ;
 				   end
                 default:begin
-                // 数据区: offset 50 起依次 [FORMAT_FF_LEN 个 FF][rs232 payload][0 填充],
-                // 共 eth_data_len 字节, 结束于偏移 8+14+IP_BYTES1_4-1 ; UDP checksum 一并计入这些字节
+                /*
+                数据区: offset 50 起依次 [FORMAT_FF_LEN 个 FF][rs232 payload][0 填充],
+                共 eth_data_len 字节, 结束于偏移 8+14+IP_BYTES1_4-1 ; UDP checksum 一并计入这些字节
+                */
                 if(eth_byte_cnt>= 8 + 14 + 20 + 8 && eth_byte_cnt <  8 + 14 + 20 + 8 + FORMAT_FF_LEN)
 				   eth_data  <= 8'hFF ;
 			     else if(eth_byte_cnt>= 8 + 14 + 20 + 8 + FORMAT_FF_LEN && eth_byte_cnt < 8 + 14 + 20 + 8 + FORMAT_FF_LEN + rs232_fream_leng_reg)
@@ -417,8 +425,10 @@ always @(posedge gmii_clk) begin
 			     else
 			        wr_en    <= 1'b0 ;
 
-                // UDP checksum: FF 段喂 0xFFFF, payload 段喂实际数据, 0 填充段喂 0x0000
-                // 偶字节填字高8位、奇字节填字低8位并在奇字节使能累加
+                /*
+                UDP checksum: FF 段喂 0xFFFF, payload 段喂实际数据, 0 填充段喂 0x0000
+                偶字节填字高8位、奇字节填字低8位并在奇字节使能累加
+                */
                 if( eth_byte_cnt>= 8 + 14 + 20 + 8 && eth_byte_cnt < 8 + 14 + 20 + 8 + FORMAT_FF_LEN )begin
                     if(eth_byte_cnt%2==0)begin
 				      udp_data_en_o    <= 1'b0       ;
@@ -449,8 +459,10 @@ always @(posedge gmii_clk) begin
                         udp_data_o[7:0]  <= 8'h00       ;
                     end
                 end
-                // 奇数帧长(普通模式>18): 末字节落在偶数cnt只装入udp_data_o[15:8]且未累加,
-                // 此处(数据区后第一拍)补 0x00 低字节并使能累加, 完成 {末字节,0x00} 字 (RFC 768 补零规则, 不写入FIFO)
+                /*
+                奇数帧长(普通模式>18): 末字节落在偶数cnt只装入udp_data_o[15:8]且未累加,
+                此处(数据区后第一拍)补 0x00 低字节并使能累加, 完成 {末字节,0x00} 字 (RFC 768 补零规则, 不写入FIFO)
+                */
                 else if(eth_byte_cnt == 8 + 14 + 20 + 8 + FORMAT_FF_LEN + rs232_fream_leng_reg
                         && rs232_fream_leng_reg > 18 && rs232_fream_leng_reg[0] == 1'b1)begin
                     udp_data_o[7:0] <= 8'h00 ;

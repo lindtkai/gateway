@@ -1,29 +1,33 @@
-//=============================================================================
-// 文件名    : axi_eth2uart_reg.v
-// 文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/axi_eth2uart_reg.v
-//             规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
-// 功能      : 老串口 IP 的 AXI4-Lite 寄存器从接口
-// 创建日期  : 2026-12-24 20:20
-// 最后修改  : 2026-12-24 20:20
-// 语言      : Verilog-2005
-// 版本      : v1.0
-// 作者      : lindt
-//-----------------------------------------------------------------------------
-// 修订记录
-// v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
-//                               声明、逐段注释、清除调试属性、GB2312 编码；
-//                               阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
-//=============================================================================
+/*
+=============================================================================
+文件名    : axi_eth2uart_reg.v
+文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/axi_eth2uart_reg.v
+            规范化逐份移植（DEC-43/44），再在移植文件上落实 A1 适配与 DEC-45 口径；模块名与偏移对上层兼容
+功能      : 老串口 IP 的 AXI4-Lite 寄存器从接口
+创建日期  : 2026-12-24 20:20
+最后修改  : 2026-12-24 20:20
+语言      : Verilog-2005
+版本      : v1.0
+作者      : lindt
+-----------------------------------------------------------------------------
+修订记录
+v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
+                              声明、逐段注释、清除调试属性、GB2312 编码；
+                              阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
+=============================================================================
+*/
 【模块设计说明】AXI4-Lite 寄存器从接口：软件按基地址 0x4000_0000 + 偏移下发配置，读回端口计数与错误统计。
 slv_reg21（0x54）保留老偏移读写兼容，但其 [1:0] 原 RS-422 方向位已废止（DEC-45）；
 slv_reg22[0]（0x58）选择 RS-485 半双工 / RS-422 全双工；版本寄存器上报 0xA1010101，
 默认分频 1085、帧间隔 512000（4.096ms@125M）。地址口径详见《寄存器手册》v5.0。
 
-// 规范化说明：
-//   1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
-//   2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
-//   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
-//   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
+/*
+规范化说明：
+  1) 端口声明、参数/localparam、连续赋值与端口映射按列纵向对齐（§4.3、§5.1）。
+  2) 注释只写「做什么、为什么」，不逐行复述代码（§14.1.1、§14.2）。
+  3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
+  4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
+*/
 module axi_eth2uart_reg #(
         parameter integer C_S_AXI_DATA_WIDTH    = 32,
         // width of s_axi address bus
@@ -83,15 +87,19 @@ module axi_eth2uart_reg #(
     reg  [1:0]                      axi_rresp  ;
     reg                            axi_rvalid ;
 
-    // example-specific design signals
-    // local parameter for addressing 32 bit / 64 bit C_S_AXI_DATA_WIDTH
-    // addr_lsb is used for addressing 32/64 bit registers/memories
+    /*
+    example-specific design signals
+    local parameter for addressing 32 bit / 64 bit C_S_AXI_DATA_WIDTH
+    addr_lsb is used for addressing 32/64 bit registers/memories
+    */
     localparam integer addr_lsb = (C_S_AXI_DATA_WIDTH/32) + 1;
     localparam integer opt_mem_addr_bits = 4;
-    //----------------------------------------------
-    //-- signals for user 逻辑 register space example
-    //------------------------------------------------
-    //-- number of slave registers 30
+    /*
+    ----------------------------------------------
+    -- signals for user 逻辑 register space example
+    ------------------------------------------------
+    -- number of slave registers 30
+    */
     reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg0    ;
     reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg1    ;
     reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg2    ;
@@ -138,10 +146,12 @@ module axi_eth2uart_reg #(
     assign s_axi_rdata   = axi_rdata;
     assign s_axi_rresp   = axi_rresp;
     assign s_axi_rvalid  = axi_rvalid;
-    // implement axi_awready generation
-    // axi_awready is asserted for one s_axi_aclk clock cycle when both
-    // s_axi_awvalid and s_axi_wvalid are asserted. axi_awready is
-    // de-asserted when reset is low.
+    /*
+    implement axi_awready generation
+    axi_awready is asserted for one s_axi_aclk clock cycle when both
+    s_axi_awvalid and s_axi_wvalid are asserted. axi_awready is
+    de-asserted when reset is low.
+    */
 
     always @( posedge s_axi_aclk )
     begin
@@ -154,10 +164,12 @@ module axi_eth2uart_reg #(
         begin
             if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en)
             begin
-                // slave is ready to accept write address when
-                // there is a valid write address and write data
-                // on the write address and data bus. this design
-                // expects no outstanding transactions.
+                /*
+                slave is ready to accept write address when
+                there is a valid write address and write data
+                on the write address and data bus. this design
+                expects no outstanding transactions.
+                */
                 axi_awready <= 1'b1;
                 aw_en <= 1'b0;
             end
@@ -173,9 +185,11 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement axi_awaddr latching
-    // this process is used to latch the address when both
-    // s_axi_awvalid and s_axi_wvalid are valid.
+    /*
+    implement axi_awaddr latching
+    this process is used to latch the address when both
+    s_axi_awvalid and s_axi_wvalid are valid.
+    */
 
     always @( posedge s_axi_aclk )
     begin
@@ -193,10 +207,12 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement axi_wready generation
-    // axi_wready is asserted for one s_axi_aclk clock cycle when both
-    // s_axi_awvalid and s_axi_wvalid are asserted. axi_wready is
-    // de-asserted when reset is low.
+    /*
+    implement axi_wready generation
+    axi_wready is asserted for one s_axi_aclk clock cycle when both
+    s_axi_awvalid and s_axi_wvalid are asserted. axi_wready is
+    de-asserted when reset is low.
+    */
 
     always @( posedge s_axi_aclk )
     begin
@@ -208,10 +224,12 @@ module axi_eth2uart_reg #(
         begin
             if (~axi_wready && s_axi_wvalid && s_axi_awvalid && aw_en )
             begin
-                // slave is ready to accept write data when
-                // there is a valid write address and write data
-                // on the write address and data bus. this design
-                // expects no outstanding transactions.
+                /*
+                slave is ready to accept write data when
+                there is a valid write address and write data
+                on the write address and data bus. this design
+                expects no outstanding transactions.
+                */
                 axi_wready <= 1'b1;
             end
             else
@@ -221,13 +239,15 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement memory mapped register select and write 逻辑 generation
-    // the write data is accepted and written to memory mapped registers when
-    // axi_awready, s_axi_wvalid, axi_wready and s_axi_wvalid are asserted. write strobes are used to
-    // select byte enables of slave registers while writing.
-    // these registers are cleared when reset (active low) is applied.
-    // slave register write enable is asserted when valid address and data are available
-    // and the slave is ready to accept the write address and write data.
+    /*
+    implement memory mapped register select and write 逻辑 generation
+    the write data is accepted and written to memory mapped registers when
+    axi_awready, s_axi_wvalid, axi_wready and s_axi_wvalid are asserted. write strobes are used to
+    select byte enables of slave registers while writing.
+    these registers are cleared when reset (active low) is applied.
+    slave register write enable is asserted when valid address and data are available
+    and the slave is ready to accept the write address and write data.
+    */
     assign slv_reg_wren = axi_wready && s_axi_wvalid && axi_awready && s_axi_awvalid;
 
     always @( posedge s_axi_aclk )
@@ -269,207 +289,269 @@ module axi_eth2uart_reg #(
                 5'h00:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-    //                    respective byte enables are asserted as per write strobes
-    //                    slave register 0
+    /*
+                       respective byte enables are asserted as per write strobes
+                       slave register 0
+    */
                     slv_reg0[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h01:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 1
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 1
+                    */
                     slv_reg1[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h02:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 2
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 2
+                    */
                     slv_reg2[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h03:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 3
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 3
+                    */
                     slv_reg3[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h04:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 4
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 4
+                    */
                     slv_reg4[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h05:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 5
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 5
+                    */
                     slv_reg5[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h06:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 6
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 6
+                    */
                     slv_reg6[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h07:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 7
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 7
+                    */
                     slv_reg7[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h08:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 8
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 8
+                    */
                     slv_reg8[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h09:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 9
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 9
+                    */
                     slv_reg9[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0a:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 10
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 10
+                    */
                     slv_reg10[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0b:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 11
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 11
+                    */
                     slv_reg11[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0c:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 12
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 12
+                    */
                     slv_reg12[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0d:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 13
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 13
+                    */
                     slv_reg13[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0e:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 14
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 14
+                    */
                     slv_reg14[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h0f:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 15
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 15
+                    */
                     slv_reg15[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h10:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 16
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 16
+                    */
                     slv_reg16[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h11:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 17
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 17
+                    */
                     slv_reg17[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h12:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 18
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 18
+                    */
                     slv_reg18[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h13:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 19
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 19
+                    */
                     slv_reg19[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h14:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 20
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 20
+                    */
                     slv_reg20[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h15:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 21
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 21
+                    */
                     slv_reg21[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h16:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 22
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 22
+                    */
                     slv_reg22[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h17:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 23
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 23
+                    */
                     slv_reg23[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h18:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 24
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 24
+                    */
                     slv_reg24[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h19:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 25
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 25
+                    */
                     slv_reg25[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h1a:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 26
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 26
+                    */
                     slv_reg26[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
                 5'h1b:
                 for ( byte_index = 0; byte_index <= (C_S_AXI_DATA_WIDTH/8)-1; byte_index = byte_index+1 )
                     if ( s_axi_wstrb[byte_index] == 1 ) begin
-                    // respective byte enables are asserted as per write strobes
-                    // slave register 27
+                    /*
+                    respective byte enables are asserted as per write strobes
+                    slave register 27
+                    */
                     slv_reg27[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
                     end
-    //              5'h1c:
-    //                    // respective byte enables are asserted as per write strobes
-    //                    // slave register 28
-    //                    slv_reg28[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
-    //              5'h1d:
-    //                    // respective byte enables are asserted as per write strobes
-    //                    // slave register 29
-    //                    slv_reg29[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
+    /*
+                 5'h1c:
+                       /*
+                       respective byte enables are asserted as per write strobes
+                       slave register 28
+                       */
+                       slv_reg28[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
+                 5'h1d:
+                       /*
+                       respective byte enables are asserted as per write strobes
+                       slave register 29
+                       */
+                       slv_reg29[(byte_index*8) +: 8] <= s_axi_wdata[(byte_index*8) +: 8];
+    */
                 default : begin
                             slv_reg0 <= slv_reg0;
                             slv_reg1 <= slv_reg1;
@@ -505,11 +587,13 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement write response 逻辑 generation
-    // the write response and response valid signals are asserted by the slave
-    // when axi_wready, s_axi_wvalid, axi_wready and s_axi_wvalid are asserted.
-    // this marks the acceptance of address and indicates the status of
-    // write transaction.
+    /*
+    implement write response 逻辑 generation
+    the write response and response valid signals are asserted by the slave
+    when axi_wready, s_axi_wvalid, axi_wready and s_axi_wvalid are asserted.
+    this marks the acceptance of address and indicates the status of
+    write transaction.
+    */
 
     always @( posedge s_axi_aclk )
     begin
@@ -537,12 +621,14 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement axi_arready generation
-    // axi_arready is asserted for one s_axi_aclk clock cycle when
-    // s_axi_arvalid is asserted. axi_awready is
-    // de-asserted when reset (active low) is asserted.
-    // the read address is also latched when s_axi_arvalid is
-    // asserted. axi_araddr is reset to zero on reset assertion.
+    /*
+    implement axi_arready generation
+    axi_arready is asserted for one s_axi_aclk clock cycle when
+    s_axi_arvalid is asserted. axi_awready is
+    de-asserted when reset (active low) is asserted.
+    the read address is also latched when s_axi_arvalid is
+    asserted. axi_araddr is reset to zero on reset assertion.
+    */
 
     always @( posedge s_axi_aclk )
     begin
@@ -567,14 +653,16 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement axi_arvalid generation
-    // axi_rvalid is asserted for one s_axi_aclk clock cycle when both
-    // s_axi_arvalid and axi_arready are asserted. the slave registers
-    // data are available on the axi_rdata bus at this instance. the
-    // assertion of axi_rvalid marks the validity of read data on the
-    // bus and axi_rresp indicates the status of read transaction.axi_rvalid
-    // is deasserted on reset (active low). axi_rresp and axi_rdata are
-    // cleared to zero on reset (active low).
+    /*
+    implement axi_arvalid generation
+    axi_rvalid is asserted for one s_axi_aclk clock cycle when both
+    s_axi_arvalid and axi_arready are asserted. the slave registers
+    data are available on the axi_rdata bus at this instance. the
+    assertion of axi_rvalid marks the validity of read data on the
+    bus and axi_rresp indicates the status of read transaction.axi_rvalid
+    is deasserted on reset (active low). axi_rresp and axi_rdata are
+    cleared to zero on reset (active low).
+    */
     always @( posedge s_axi_aclk )
     begin
         if ( s_axi_aresetn == 1'b0 )
@@ -598,9 +686,11 @@ module axi_eth2uart_reg #(
         end
     end
 
-    // implement memory mapped register select and read 逻辑 generation
-    // slave register read enable is asserted when valid address is available
-    // and the slave is ready to accept the read address.
+    /*
+    implement memory mapped register select and read 逻辑 generation
+    slave register read enable is asserted when valid address is available
+    and the slave is ready to accept the read address.
+    */
     assign slv_reg_rden = axi_arready & s_axi_arvalid & ~axi_rvalid;
     always @(*) begin
             // address decoding for reading registers
@@ -647,8 +737,10 @@ module axi_eth2uart_reg #(
         end
         else
         begin
-            // when there is a valid read address (s_axi_arvalid) with
-            // acceptance of read address by the slave (axi_arready),
+            /*
+            when there is a valid read address (s_axi_arvalid) with
+            acceptance of read address by the slave (axi_arready),
+            */
             if (slv_reg_rden)
             begin
                 axi_rdata <= reg_data_out;     // register read data
