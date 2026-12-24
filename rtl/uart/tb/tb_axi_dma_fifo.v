@@ -37,7 +37,7 @@ v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功
      以 C_DDR_FIFO_BASE_ADDR=0x8000_0000、C_DDR_FIFO_DEPTH=0x2_0000
      作为 DDR 缓存窗口，C_M00_AXI_* 参数描述 128bit 数据宽度、32 拍突发的
      AXI 主接口，用于验证以太网与串口双向通路在连续帧下的吞吐与 FIFO 水位。
-     2. 时钟组：ddr_clk / gmii_clk / axis_aclk / rs232_clk_asyc 独立产生，
+     2. 时钟组：ddr_clk / gmii_clk / rs232_clk_asyc 独立产生，
      模拟板上多时钟异步关系；复位按各域分别释放，避免同时释放造成 CDC 亚稳态。
      3. 激励策略：用 tx_cnt 计数产生两段 GMII 帧（前导 0x55/0xD5 + 递增载荷），
      一段较短用于验证断帧与丢弃，一段 1001..1200 用于验证完整帧封装回环；
@@ -187,13 +187,13 @@ reg   ddr_fifo_rd_flag;
     */
     wire  uart_tx_enable;
     wire  uart_rx_enable;
+    wire [31:0] send_byte_cnt;
+    wire [31:0] receive_byte_cnt;
 
 reg   ddr_clk;
 reg   ddr_rst_n;
 reg   gmii_clk;
 reg   gmii_rst_n;
-reg   axis_aclk;
-reg   axis_rstn;
 reg   sgmii_clk_en;
 reg   rs232_clk_asyc;
 reg   rs232_asyc_rst_n;
@@ -204,7 +204,7 @@ wire[15:0] status_vector;
      激励信号组：tx_en 为帧激励总使能，tx_cnt 在 axis_aclk 域计数并回绕；
      rx_gmii_rxd/rx_gmii_rx_dv 为注入 eth_rx_uart_tx 的 GMII 接收帧，
      tx_bit_out 是 eth_rx_uart_tx→uart_rx_eth_tx 的串口电平闭环连线，
-     s_axis_tdata/valid/last 与 m_axis_tdata/valid/last/ready 为老 AXIS 分支观测口。
+     PRB-023 已删除全部 AXIS 分支观测口，仅保留 GMII 收发与字节计数观测。
     */
     /*
      帧激励计数器组：tx_cnt 作为两段 GMII 帧的字节序号，
@@ -243,30 +243,12 @@ reg  [31:0] uart_mode;
 wire  rs232_clk_syc;
 wire  rs232_clk_phase;
     /*
-    -----------------------assign status_vector = 16'b0000_1000_1000_0011;
-    add by huanghao
+     GMII 接收错误指示未使用，固定接 0；PRB-023 已删除全部 AXIS 流信号。
     */
-reg  [7:0] s_axis_tdata;
-reg        s_axis_tdata_valid;
-reg        s_axis_tdata_last;
-wire       s_axis_tdata_ready;
-wire [7:0] m_axis_tdata;
-wire       m_axis_tdata_valid;
-wire       m_axis_tdata_last;
-    /*
-     AXIS 流 ready 生成：在 m_axis_tdata_valid 与 s_mac_en 同时有效时拉高，
-     收到 m_axis_tdata_last 后拉低，模拟下游按帧接收的背压行为；
-     此逻辑仅用于老 AXIS 流分支回归，A1 按 DEC-42 收敛到 GMII。
-    */
-reg        m_axis_tdata_ready;
-wire       s_mac_en;
-wire       d_mac_en;
-wire       s_mac;
-wire       d_mac;
 assign rx_gmii_rx_er = 0;
     /*
      时钟频率分工：ddr_clk 半周期 61（约 8.2MHz，模拟老 IP 的 DDR 参考时钟），
-     gmii_clk 与 axis_aclk 半周期 4（125M/200M 量级），
+     gmii_clk 半周期 4（125M），
      m00_axi_aclk 半周期 2.5（200M 量级 AXI 主口）。
      各域时钟用独立 always 块产生，避免相互耦合；
      复位初值在 initial 块中错开拉低/释放，使双口 FIFO 的格雷码指针
@@ -275,14 +257,12 @@ assign rx_gmii_rx_er = 0;
 always # 61 ddr_clk <= ~ddr_clk;   //8..192
     /*
      时钟周期与协议节拍对应关系：gmii_clk 半周期 4（125M）对应 8ns 字节周期，
-     与 GMII 8bit 发送速率 1Gbps 一致；axis_aclk 半周期 4 与 GMII 同频便于
-     AXIS 分支在老 IP 回归中逐拍对齐；ddr_clk 半周期 61 模拟低频 DDR 参考时钟，
+     与 GMII 8bit 发送速率 1Gbps 一致；帧激励计数与接收侧同拍驱动；ddr_clk 半周期 61 模拟低频 DDR 参考时钟，
      m00_axi_aclk 半周期 2.5 模拟 200M AXI 主口。
      各时钟独立翻转且复位释放时刻错开，保证 FIFO 双口指针在跨域前已稳定；
      本台只作老 IP 回归参考，A1 网关以统一 125M 内部时钟为准（DEC-11）。
     */
 always # 4 gmii_clk <= ~gmii_clk;   //125M
-always # 4 axis_aclk <= ~axis_aclk;   //200M
     /*
      时钟发生器：各域以独立半周期常量翻转，模拟板上异步时钟关系；
      复位初值在各域初始块中分别赋 0，释放时刻错开，
@@ -310,10 +290,8 @@ initial begin
     rs232_clk_asyc <= 0;
     rs232_asyc_rst_n <= 0;
     gmii_clk <= 0;
-    axis_aclk <= 0;
     m00_axi_aresetn <= 0;
     gmii_rst_n <= 0;
-    axis_rstn <= 0;
     ddr_rst_n <= 0;
     ddr_fifo_din <= 0;
     ddr_fifo_wr_en <= 0;
@@ -323,7 +301,6 @@ initial begin
     # 200
     m00_axi_aresetn <= 1;
     gmii_rst_n <= 1;
-    axis_rstn <= 1;
     ddr_rst_n <= 1;
     rs232_asyc_rst_n <= 1;
     # 200
@@ -343,9 +320,9 @@ initial begin
      短段验证断帧与丢弃，长段 1001..1200 验证完整帧封装回环，
      使自动回归在有限仿真时间内覆盖两种帧长路径。
     */
-always @(posedge axis_aclk)begin
+always @(posedge gmii_clk)begin
     /*
-     时钟与复位发生器：各域时钟以独立 half-period 参数翻转，
+     帧激励计数器：各域时钟以独立 half-period 参数翻转，
      复位按域分别拉低/释放，避免同一时刻释放多域复位导致双口 FIFO 指针亚稳态。
     */
     if (!gmii_rst_n)begin
@@ -371,57 +348,6 @@ always @(posedge gmii_clk)begin
     sgmii_clk_en <= 1;
         end
     end
-    /*
-               0:begin
-               1:begin
-               2:begin
-               3:begin
-               4:begin
-               5:begin
-               6:begin
-               7:begin
-               8:begin
-               9:begin
-    */
-always @(posedge axis_aclk)begin
-    if (!gmii_rst_n)begin
-    s_axis_tdata <= 0;
-     s_axis_tdata_valid <= 0;
-     s_axis_tdata_last <= 0;
-                                                end else begin
-    if (tx_cnt >= 1 && tx_cnt <= 7)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= 8'h55;
-                                                    end else if (tx_cnt == 8)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= 8'hd5;
-                                                    end else if (tx_cnt > 8 && tx_cnt <= 46)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= tx_cnt[7:0] - 8;
-                                                    end else if (tx_cnt == 47)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= 8'h00;
-                                                    end else if (tx_cnt == 48)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= 8'h15;
-                                                    end
-
-    else if (tx_cnt > 48 && tx_cnt < 200)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= tx_cnt[7:0] - 8;
-                                                    end else if (tx_cnt == 200)begin
-       s_axis_tdata_valid <= 1;
-       s_axis_tdata <= tx_cnt[7:0] - 8;
-       s_axis_tdata_last <= 1;
-                                                    end else begin
-       s_axis_tdata_valid <= 0;
-       s_axis_tdata <= 0;
-       s_axis_tdata_last <= 0;
-                                                    end
-
-                                                end
-                                            end
-
     /*
      GMII 接收激励：按 tx_cnt 区间输出前导 0x55/0xD5 与递增字节，
      EOF 后拉低 rx_gmii_rx_dv；送入 eth_rx_uart_tx 触发以太网→串口→以太网
@@ -487,8 +413,6 @@ eth_rx_uart_tx eth_rx_uart_tx_inst(
     .rs232_rst_n_syc (1'b1),  //rs232_syc_rst_n
     .gmii_rst_n           (gmii_rst_n),
     .gmii_rxd             (rx_gmii_rxd),
-    .axis_rstn            (axis_rstn),
-    .axis_aclk            (axis_aclk),
     .gmii_rx_dv           (rx_gmii_rx_dv),
     .rs232_local_mac      (48'h01020304_0506),
     .uart_tx              (tx_bit_out),
@@ -498,13 +422,9 @@ eth_rx_uart_tx eth_rx_uart_tx_inst(
     .sync_async_sw        (1'b0),
     .delay_time           (32'd120),
     .uart_config          (32'd868),
-    .s_axis_tdata         (s_axis_tdata),
-    .s_axis_tdata_valid   (s_axis_tdata_valid),
-    .s_axis_tdata_last    (s_axis_tdata_last),
-    .s_axis_tdata_ready   (s_axis_tdata_ready),
     .uart_tx_enable       (uart_tx_enable),
     .uart_rx_enable       (uart_rx_enable),
-    .send_byte_cnt        ()
+    .send_byte_cnt        (send_byte_cnt)
     );
 
     /*
@@ -525,8 +445,6 @@ eth_rx_uart_tx eth_rx_uart_tx_inst(
       .rs232_rst_n (rs232_asyc_rst_n),  //rs232_syc_rst_n
       .rx_clk_asyc        (rs232_clk_asyc),
       .gmii_rst           (!gmii_rst_n),
-      .axis_rstn          (axis_rstn),
-      .axis_aclk          (axis_aclk),
       .rx_in              (tx_bit_out),
       .gmii_txd           (gmii_txd),
       .gmii_txd_dv        (gmii_txd_dv),
@@ -536,31 +454,8 @@ eth_rx_uart_tx eth_rx_uart_tx_inst(
       .asy_asyc_switch    (1'b0),
       .delay_time         (32'd100),
       .uart_config        (32'd868),
-      .s_mac_en           (s_mac_en),
-      .d_mac_en           (d_mac_en),
-      .s_mac              (s_mac),
-      .d_mac              (d_mac),
-      .m_axis_tdata       (m_axis_tdata),
-      .m_axis_tdata_valid (m_axis_tdata_valid),
-      .m_axis_tdata_last  (m_axis_tdata_last),
-      .m_axis_tdata_ready (m_axis_tdata_ready),
-      .receive_byte_cnt   ()
+      .receive_byte_cnt   (receive_byte_cnt)
     );
-
-    /*
-     AXIS ready 生成：在 m_axis_tdata_valid 与 s_mac_en 同时有效时拉高，
-     收到 m_axis_tdata_last 后拉低，模拟下游按帧接收；复位清零防残留握手。
-    */
-always @(posedge gmii_clk)begin
-    if (!gmii_rst_n)begin
-    m_axis_tdata_ready <= 0;
-                                                end else begin
-    if (m_axis_tdata_valid == 1 && s_mac_en == 1)
-        m_axis_tdata_ready <= 1;
-    else if (m_axis_tdata_last == 1)
-        m_axis_tdata_ready <= 0;
-                                                end
-                                            end
 
     //--------------------------------------------------------------------------------------------------
 
@@ -569,8 +464,8 @@ always @(posedge gmii_clk)begin
     //eth_tx_top u_eth_tx_top(
 
     /*
-     回归边界与已知限制：本台保留老 IP 的 AXI DMA/AXIS 通路观测，
-     A1 网关按 DEC-42 仅使用 GMII；测试台端口已在 DEC-45 后补齐
+     回归边界与已知限制：PRB-023 按 DEC-42 删除全部 AXIS 激励与观测口，
+     仅保留 GMII 自发自收闭环；测试台端口已在 DEC-45 后补齐
      uart_485_422_sel、uart_tx_enable/uart_rx_enable 与字节计数，
      通过端口匹配检查，仿真执行待安装 iverilog/Verilator 后进行。
     */

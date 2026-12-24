@@ -62,7 +62,8 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
         output wire         uart_tx_enable,
         output wire         uart_rx_enable,
         output reg          uart_tx       ,
-        output reg          tx_finish_asyc
+        output reg          tx_finish_asyc    ,
+        output wire  [31:0] send_byte_cnt
 
     );
 
@@ -118,6 +119,7 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     reg         tx_empty_r1;
     wire        tx_empty;
     reg  [31:0] delay_50ms;
+    reg  [31:0] send_byte_cnt_r;
 
     reg[3:0] cur_state;
     reg   tx_rden;
@@ -156,6 +158,7 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     assign parity_odd      = uart_config_r[24];
     assign fixdp_value     = uart_config_r[24];
     assign break_condition = {clocks_per_baud, 4'b0};
+    assign send_byte_cnt   = send_byte_cnt_r;
 
     /*
     -------------------------------------------------------------------------
@@ -197,8 +200,21 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
         .data_count ()   // 占用深度留空
     );
 
+    /*
+      DEC-20 端口统计：按写入发送缓存的有效字节计数，32 位回绕，
+      供《寄存器手册》端口统计寄存器读清零；GMII 单通路下由本核心
+      统一累加，不再依赖已裁剪的 AXIS 发送核心（PRB-023）。
+    */
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n)
+            send_byte_cnt_r <= 32'd0;
+        else if (tx_wren && !tx_full)
+            send_byte_cnt_r <= send_byte_cnt_r + 1'b1;
+    end
+
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n) begin
+            tx_empty_r0 <= 1'b1;
     /*
      FIFO 空标志两级同步：直接由 tx_empty 判断发起取数会与同步 FIFO 读指针更新产生
      竞争，打两拍后得到稳定的 tx_send 启动条件，避免 IDLE 态反复抖动。

@@ -129,16 +129,17 @@ reg  [15:0] rs232_leng_reg;
      帧间隔计数器：仅在 END 态自增，达到 12 后保持，退出 END 态即清零；
      保持值而不回绕可防止 IFG 计数溢出导致下一帧间隔不确定。
     */
+/*
+ PRB-023 流模式残留清理：老源码中 m_axis_tdata_reg/gmii2stream_cnt/
+ stream_data_cnt/d_mac_reg/s_mac_reg 五个寄存器在 GMII 单通路下无任何
+ 驱动与消费者，按 DEC-42 一并删除；当前模块只剩 GMII 字节流打拍、
+ UDP 校验和插入、FCS 追加与 IFG 计数四条职责，避免综合后残留悬空逻辑。
+*/
 reg  [7:0]  ethtx_end_cnt;
 reg         gmii_crc_en;
 reg         reset_crc;
 reg         gmii_txd_dv;
 reg  [7:0]  gmii_txd;
-reg  [63:0] m_axis_tdata_reg;
-reg  [2:0]  gmii2stream_cnt;
-reg  [2:0]  stream_data_cnt;
-reg  [47:0] d_mac_reg;
-reg  [47:0] s_mac_reg;
 wire        data_fifo_rd_en;
 wire [31:0] gmii_crc;
 wire [15:0] crc_chksum_index;
@@ -293,21 +294,6 @@ always @(posedge gmii_clk) begin
         end
     end
 
-    /*
-    8 bit gmii to 64 bit stream count add by huanghao
-    //axi_stream add by huanghao
-            UDP_CHKSUM_INDEX + 1:m_axis_tdata_reg <= {m_axis_tdata_reg[55:0],udp_chksum_i[7:0]};
-            crc_chksum_index+1:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [7:0]}  ;
-            crc_chksum_index+2:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [15:8]} ;
-            crc_chksum_index+3:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [23:16]};
-            crc_chksum_index+4:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [31:24]};
-    //wait for ready
-    */
-
-    // //destMac,destMac_en
-
-    // //srcMac,srcMac_en
-
 always @(posedge gmii_clk) begin
     if (!gmii_rst_n) begin
     /*
@@ -355,11 +341,6 @@ always @(posedge gmii_clk) begin
     ethtx_cur_state_dly1 <= ethtx_cur_state;
     end
 
-    /*
-     老源码 GMII→AXIS 转换的注释草稿保留作溯源，实际代码已按 DEC-42 收敛到 GMII；
-     其中 m_axis_tdata_reg / d_mac_reg / s_mac_reg 为老流模式残留线网，
-     在后续流模式清理时统一删除，不影响当前 GMII 输出路径。
-    */
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n) begin
     gmii_txd_o <= 8'h0;

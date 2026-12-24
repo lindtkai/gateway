@@ -18,7 +18,7 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
 */
 /*
 【模块设计说明】UDP/IP 校验和生成单元：按 gmii_clk 对伪首部与 UDP 载荷做 16 位反码求和，
-udp_chksum_en_i 启动逐字累加并输出 udp_chksum_o；供 eth_tx_top / stream_eth_tx_top 组包使用。
+udp_chksum_en_i 启动逐字累加并输出 udp_chksum_o；供 eth_tx_top GMII 组包使用（PRB-023）。
 */
 
 /*

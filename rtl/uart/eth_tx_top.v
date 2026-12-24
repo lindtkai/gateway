@@ -679,7 +679,7 @@ eth_tx_ifs u_eth_tx_ifs(
     .gmii_txd_dv_o      (gmii_txd_dv)
     /*
      老源码端口注释残留（AXIS/MAC 旁路），按 DEC-42 收敛后本模块只保留 GMII 输出，
-     相关流模式分支由 eth_tx_ifs_stream 承载并待后续统一裁剪。
+     相关流模式分支已由 PRB-023 按 DEC-42 统一裁剪，当前只保留 GMII。
     */
     //axi stream port
 );

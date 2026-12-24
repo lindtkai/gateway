@@ -33,7 +33,7 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
      帧长驱动取数说明（为什么必须两路 FIFO 成对读）：
      1. 本模块是 eth_rx_top / stream_valid_tx 与异步串口发送核心之间的桥接：
      先等待帧长 FIFO 非空的读使能，再按帧长从字节 FIFO 逐字节取出，
-     经 wirte_wen_asyc/wirte_data_asyc 送给 asy_uart_tx 或 stream_uart_tx。
+     经 wirte_wen_asyc/wirte_data_asyc 送给 asy_uart_tx。
      2. 若只看字节 FIFO 的 empty 来发串口，将丢失以太网帧边界，多帧会被串成一条
      无间隔的串口字节流；帧长 FIFO 非空意味着一帧已完整落盘（DEC-14 整帧丢包），
      因此本模块以 length_fifo_data 作为循环上界，保证帧与帧之间严格按帧边界切分。

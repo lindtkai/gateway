@@ -40,7 +40,7 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
  由顶层 reg_ctrl 完成跨时钟域分发）；寄存器输出的配置字只在协议空闲时被采样，
  因此本层不需要为每个配置字加握手信号。
  3. 时钟分工：s_axi_aclk 同时作为异步串口 125M 工作时钟 rs232_clk_asyc；
- axis_aclk 为老 IP 的流接口读时钟；gmii_clk 为 GMII 收发时钟。
+ gmii_clk 同时作为 GMII 收发时钟与 UART 接收 FIFO 读侧时钟（PRB-023）。
  跨域数据全部由双口 FIFO 传递，单比特控制信号在目的域两级同步，避免亚稳态扩散。
  4. DEC-44 落实：C_SYNC_MODE 编译期选择同步/异步通路。老源码 syc_asyc_switch 是
  只写不读的悬空假开关，同步采样从未接通；A1 取 C_SYNC_MODE=0，只生成异步通路，
@@ -49,7 +49,7 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
  RS-422 固定全双工，uart_tx_enable 与 uart_rx_enable 在 422 模式下恒为 1，
  不再由寄存器 slv_reg21 的 [1:0] 方向位控制（保留读写兼容位）。
  6. DEC-42/43 口径：本文件为 B 方案老串口源码规范化移植后的阶段二改动载体，
- A1 最终以太网侧只使用 GMII，AXIS 端口仅因老 IP 接口兼容而保留；
+ A1 以太网侧只使用 GMII，AXIS 参数与端口已于 PRB-023 全部裁剪；
  CAN 侧不复用本文件，按规范另行重写。
  7. 计数器语义：send_byte_cnt 与 receive_byte_cnt 为 32 位回绕计数，
  分别由 eth_rx_uart_tx 与 uart_rx_eth_tx 累加，经寄存器文件供软件读清零（DEC-20）。
@@ -58,8 +58,7 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
     (
         parameter integer C_S_AXI_DATA_WIDTH = 32,
         parameter integer C_S_AXI_ADDR_WIDTH = 7,
-        parameter integer C_PIF_TYPE_GMII_AXIS = 0,
-        parameter integer C_SYNC_MODE = 0   // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
+               parameter integer C_SYNC_MODE = 0   // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
     )
     (
     /*
@@ -97,8 +96,6 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         output wire                                     uart_tx_enable    ,
         output wire                                     uart_rx_enable    ,
         output wire                                     uart_tx_clk_syc   ,
-        input  wire                                     axis_aclk         ,
-        input  wire                                     axis_rstn         ,
         input  wire                                     gmii_clk          ,
     /*
      GMII 物理接口复位低有效，与 s_axi_aresetn 可异步释放；
@@ -110,25 +107,7 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         input  wire                                     gmii_rx_dv        ,
         output wire  [7:0]                              gmii_txd          ,
         output wire                                     gmii_txd_dv       ,
-        output wire                                     gmii_txd_er       ,
-    //axi port
-
-    /*
-     AXIS/MAC 旁路端口：老 IP 顶层保留用于与原软件驱动兼容；
-     A1 仅使用 GMII 通路，这些端口在顶层按 DEC-42 裁剪时统一收口。
-    */
-        input  wire                                     m_axis_tdata_ready,
-        output wire  [7:0]                              m_axis_tdata      ,
-        output wire                                     m_axis_tdata_last ,
-        output wire                                     m_axis_tdata_valid,
-        output wire  [47:0]                             d_mac             ,
-        output wire  [47:0]                             s_mac             ,
-        output wire                                     d_mac_en          ,
-        output wire                                     s_mac_en          ,
-        input  wire  [7:0]                              s_axis_tdata      ,
-        input  wire                                     s_axis_tdata_valid,
-        input  wire                                     s_axis_tdata_last ,
-        output wire                                     s_axis_tdata_ready
+        output wire                                     gmii_txd_er       
     );
 
     /*
@@ -270,7 +249,6 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
     eth_rx_uart_tx # (
         .C_S_AXI_DATA_WIDTH   (C_S_AXI_DATA_WIDTH),
         .C_S_AXI_ADDR_WIDTH   (C_S_AXI_ADDR_WIDTH),
-        .C_PIF_TYPE_GMII_AXIS (C_PIF_TYPE_GMII_AXIS)
     )
     eth_rx_uart_tx_inst(
         .uart_485_422_sel (uart_485_422_sel),
@@ -280,8 +258,6 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         .rs232_clk_asyc       (s_axi_aclk),
         .rs232_rst_n_asyc     (s_axi_aresetn),
         .rs232_rst_n_syc      (rs232_rst_n_syc),
-        .axis_aclk            (axis_aclk),
-        .axis_rstn            (axis_rstn),
         .gmii_clk             (gmii_clk),
         .gmii_rst_n           (gmii_rst_n),
         .gmii_rxd             (gmii_rxd),
@@ -296,24 +272,18 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         .uart_tx_clk_syc      (uart_tx_clk_syc),
         .delay_time           (delay_time),
         .uart_config          (uart_config),
-        .s_axis_tdata         (s_axis_tdata),
-        .s_axis_tdata_valid   (s_axis_tdata_valid),
-        .s_axis_tdata_last    (s_axis_tdata_last),
-        .s_axis_tdata_ready   (s_axis_tdata_ready),
         .send_byte_cnt        (send_byte_cnt)
     );
 
     /*
      UART 接收→以太网发送通路：asy_uart_rx 按 3.5 字符自适应断帧把字节与帧长写入
-     双口 FIFO，eth_tx_top 或 stream_eth_tx_top 按目的 IP/MAC/端口封装 UDP 帧；
+     双口 FIFO，eth_tx_top 按目的 IP/MAC/端口封装 UDP 帧并经 GMII 发出；
      与上行通路共用 uart_config 与 delay_time，保证同一通道收发参数一致。
     */
     uart_rx_eth_tx uart_rx_eth_tx_inst(
         .uart_485_422_sel (uart_485_422_sel),
 
         .gmii_clk       (gmii_clk),
-        .axis_aclk      (axis_aclk),
-        .axis_rstn      (axis_rstn),
         .dst_ip         (dst_ip),
         .dst_mac        (dst_mac),
         .src_ip         (src_ip),
@@ -334,16 +304,7 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         .asy_asyc_switch   (sync_async_sw),
         .delay_time        (delay_time),
         .uart_config       (uart_config),
-        //MAC port
-        .s_mac_en (s_mac_en),
-        .d_mac_en (d_mac_en),
-        .s_mac    (s_mac),
-        .d_mac    (d_mac),
 
-        .m_axis_tdata       (m_axis_tdata),
-        .m_axis_tdata_valid (m_axis_tdata_valid),
-        .m_axis_tdata_last  (m_axis_tdata_last),
-        .m_axis_tdata_ready (m_axis_tdata_ready),
         .receive_byte_cnt   (receive_byte_cnt)
     );
 
