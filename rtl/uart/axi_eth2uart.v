@@ -54,60 +54,60 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
  7. 计数器语义：send_byte_cnt 与 receive_byte_cnt 为 32 位回绕计数，
  分别由 eth_rx_uart_tx 与 uart_rx_eth_tx 累加，经寄存器文件供软件读清零（DEC-20）。
 */
-    module axi_eth2uart #
+module axi_eth2uart #
     (
-        parameter integer C_S_AXI_DATA_WIDTH = 32,
-        parameter integer C_S_AXI_ADDR_WIDTH = 7,
-               parameter integer C_SYNC_MODE = 0   // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
+    parameter integer C_S_AXI_DATA_WIDTH = 32,
+    parameter integer C_S_AXI_ADDR_WIDTH = 7,
+    parameter integer C_SYNC_MODE = 0  // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
     )
     (
     /*
      AXI4-Lite 从接口：对齐 32bit 数据宽度与 7bit 字节地址（128B 寄存器窗口），
      所有握手信号由 axi_eth2uart_reg 产生，本层仅做直通，保证寄存器偏移与老源码一致。
     */
-        input  wire                                     s_axi_aclk        ,
-        input  wire                                     s_axi_aresetn     ,
-        input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_awaddr      ,
-        input  wire  [2:0]                              s_axi_awprot      ,
-        input  wire                                     s_axi_awvalid     ,
-        output wire                                     s_axi_awready     ,
-        input  wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_wdata       ,
-        input  wire  [(C_S_AXI_DATA_WIDTH / 8) - 1 : 0] s_axi_wstrb       ,
-        input  wire                                     s_axi_wvalid      ,
-        output wire                                     s_axi_wready      ,
-        output wire  [1:0]                              s_axi_bresp       ,
-        output wire                                     s_axi_bvalid      ,
-        input  wire                                     s_axi_bready      ,
-        input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_araddr      ,
-        input  wire  [2:0]                              s_axi_arprot      ,
-        input  wire                                     s_axi_arvalid     ,
-        output wire                                     s_axi_arready     ,
-        output wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_rdata       ,
-        output wire  [1:0]                              s_axi_rresp       ,
-        output wire                                     s_axi_rvalid      ,
-        input  wire                                     s_axi_rready      ,
+    input  wire                                     s_axi_aclk,
+    input  wire                                     s_axi_aresetn,
+    input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_awaddr,
+    input  wire  [2:0]                              s_axi_awprot,
+    input  wire                                     s_axi_awvalid,
+    output wire                                     s_axi_awready,
+    input  wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_wdata,
+    input  wire  [(C_S_AXI_DATA_WIDTH / 8) - 1 : 0] s_axi_wstrb,
+    input  wire                                     s_axi_wvalid,
+    output wire                                     s_axi_wready,
+    output wire  [1:0]                              s_axi_bresp,
+    output wire                                     s_axi_bvalid,
+    input  wire                                     s_axi_bready,
+    input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_araddr,
+    input  wire  [2:0]                              s_axi_arprot,
+    input  wire                                     s_axi_arvalid,
+    output wire                                     s_axi_arready,
+    output wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_rdata,
+    output wire  [1:0]                              s_axi_rresp,
+    output wire                                     s_axi_rvalid,
+    input  wire                                     s_axi_rready,
     /*
      物理串口与 GMII 接口：uart_rx/uart_tx 为异步串行电平，uart_tx_enable/uart_rx_enable
      为 DEC-45 后输出的方向使能；gmii_rxd/txd 为 8bit 数据 + DV/ER 标准 GMII 信号。
     */
-        input  wire                                     rx_rs232_clk_syc  ,
-        input  wire                                     uart_rx           ,
-        output wire                                     uart_tx           ,
-        output wire                                     uart_tx_enable    ,
-        output wire                                     uart_rx_enable    ,
-        output wire                                     uart_tx_clk_syc   ,
-        input  wire                                     gmii_clk          ,
+    input  wire                                     rx_rs232_clk_syc,
+    input  wire                                     uart_rx,
+    output wire                                     uart_tx,
+    output wire                                     uart_tx_enable,
+    output wire                                     uart_rx_enable,
+    output wire                                     uart_tx_clk_syc,
+    input  wire                                     gmii_clk,
     /*
      GMII 物理接口复位低有效，与 s_axi_aresetn 可异步释放；
      eth_rx_uart_tx 与 uart_rx_eth_tx 均只用 gmii_rst_n 复位 GMII 侧状态机，
      串口侧由 s_axi_aresetn 复位，避免单一复位网络扇出过大（§7.3.2）。
     */
-        input  wire                                     gmii_rst_n        ,
-        input  wire  [7:0]                              gmii_rxd          ,
-        input  wire                                     gmii_rx_dv        ,
-        output wire  [7:0]                              gmii_txd          ,
-        output wire                                     gmii_txd_dv       ,
-        output wire                                     gmii_txd_er       
+    input  wire                                     gmii_rst_n,
+    input  wire  [7:0]                              gmii_rxd,
+    input  wire                                     gmii_rx_dv,
+    output wire  [7:0]                              gmii_txd,
+    output wire                                     gmii_txd_dv,
+    output wire                                     gmii_txd_er
     );
 
     /*
@@ -121,11 +121,11 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
     wire [15:0] src_port;
     wire [15:0] dst_port;
 
-/*
----------------------------------------------------------------------
-发送端
----------------------------------------------------------------------
-*/
+    /*
+    ---------------------------------------------------------------------
+    发送端
+    ---------------------------------------------------------------------
+    */
     /*
      发送侧配置字：syc_clk_cnt/delay_time/uart_config 与 tx_frame_*_count
      均来自寄存器文件；同步时钟在 DEC-44 后不再用于采样，仅参数接口留作兼容。
@@ -137,11 +137,11 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
     wire [2:0]  tx_frame_end_count;
     wire [31:0] uart_config;
 
-/*
----------------------------------------------------------------------
-接收端
----------------------------------------------------------------------
-*/
+    /*
+    ---------------------------------------------------------------------
+    接收端
+    ---------------------------------------------------------------------
+    */
     wire [2:0] rx_frame_start_count;
     wire [2:0] rx_frame_end_count;
 
@@ -157,57 +157,57 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
      统计与物理模式：send_byte_cnt/receive_byte_cnt 为 32 位回绕计数，回送寄存器文件供读取；
      uart_485_422_sel 来自 slv_reg22[0]，仅控制 RS-485 半双工方向，422 固定全双工（DEC-45）。
     */
-        wire [31:0] send_byte_cnt;
-        wire [31:0] receive_byte_cnt;
-        wire uart_485_422_sel;   //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+    wire [31:0] send_byte_cnt;
+    wire [31:0] receive_byte_cnt;
+    wire uart_485_422_sel;  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
 
     /*
      AXI 寄存器从接口例化：把软件下发的波特率分频、帧间隔、MAC/IP/端口与模式选择
      展开为并行控制字，同时回收两个方向的字节计数供状态寄存器读取。
     */
-// Instantiation of Axi Bus 接口 S_AXI
+    // Instantiation of Axi Bus 接口 S_AXI
     axi_eth2uart_reg # (
-        .C_S_AXI_DATA_WIDTH (C_S_AXI_DATA_WIDTH),
-        .C_S_AXI_ADDR_WIDTH (C_S_AXI_ADDR_WIDTH)
+                        .C_S_AXI_DATA_WIDTH (C_S_AXI_DATA_WIDTH),
+    .C_S_AXI_ADDR_WIDTH (C_S_AXI_ADDR_WIDTH)
     ) axi_eth2uart_reg_inst (
-        .s_axi_aclk           (s_axi_aclk),
-        .s_axi_aresetn        (s_axi_aresetn),
-        .s_axi_awaddr         (s_axi_awaddr),
-        .s_axi_awprot         (s_axi_awprot),
-        .s_axi_awvalid        (s_axi_awvalid),
-        .s_axi_awready        (s_axi_awready),
-        .s_axi_wdata          (s_axi_wdata),
-        .s_axi_wstrb          (s_axi_wstrb),
-        .s_axi_wvalid         (s_axi_wvalid),
-        .s_axi_wready         (s_axi_wready),
-        .s_axi_bresp          (s_axi_bresp),
-        .s_axi_bvalid         (s_axi_bvalid),
-        .s_axi_bready         (s_axi_bready),
-        .s_axi_araddr         (s_axi_araddr),
-        .s_axi_arprot         (s_axi_arprot),
-        .s_axi_arvalid        (s_axi_arvalid),
-        .s_axi_arready        (s_axi_arready),
-        .s_axi_rdata          (s_axi_rdata),
-        .s_axi_rresp          (s_axi_rresp),
-        .s_axi_rvalid         (s_axi_rvalid),
-        .s_axi_rready         (s_axi_rready),
-        .syc_asyc_switch      (sync_async_sw),
-        .tx_frame_start_count (tx_frame_start_count),
-        .tx_frame_end_count   (tx_frame_end_count),
-        .rx_frame_start_count (rx_frame_start_count),
-        .rx_frame_end_count   (rx_frame_end_count),
-        .src_ip               (src_ip),
-        .src_mac              (src_mac),
-        .dst_ip               (dst_ip),
-        .dst_mac              (dst_mac),
-        .src_port             (src_port),
-        .dst_port             (dst_port),
-        .uart_config          (uart_config),
-        .delay_time           (delay_time),
-        .syc_clk_cnt          (syc_clk_cnt),
-        .send_byte_cnt        (send_byte_cnt),
-        .receive_byte_cnt     (receive_byte_cnt),
-        .uart_485_422_sel (uart_485_422_sel)   // 端口映射：0x58 bit0 模式选择（DEC-45）
+    .s_axi_aclk           (s_axi_aclk),
+    .s_axi_aresetn        (s_axi_aresetn),
+    .s_axi_awaddr         (s_axi_awaddr),
+    .s_axi_awprot         (s_axi_awprot),
+    .s_axi_awvalid        (s_axi_awvalid),
+    .s_axi_awready        (s_axi_awready),
+    .s_axi_wdata          (s_axi_wdata),
+    .s_axi_wstrb          (s_axi_wstrb),
+    .s_axi_wvalid         (s_axi_wvalid),
+    .s_axi_wready         (s_axi_wready),
+    .s_axi_bresp          (s_axi_bresp),
+    .s_axi_bvalid         (s_axi_bvalid),
+    .s_axi_bready         (s_axi_bready),
+    .s_axi_araddr         (s_axi_araddr),
+    .s_axi_arprot         (s_axi_arprot),
+    .s_axi_arvalid        (s_axi_arvalid),
+    .s_axi_arready        (s_axi_arready),
+    .s_axi_rdata          (s_axi_rdata),
+    .s_axi_rresp          (s_axi_rresp),
+    .s_axi_rvalid         (s_axi_rvalid),
+    .s_axi_rready         (s_axi_rready),
+    .syc_asyc_switch      (sync_async_sw),
+    .tx_frame_start_count (tx_frame_start_count),
+    .tx_frame_end_count   (tx_frame_end_count),
+    .rx_frame_start_count (rx_frame_start_count),
+    .rx_frame_end_count   (rx_frame_end_count),
+    .src_ip               (src_ip),
+    .src_mac              (src_mac),
+    .dst_ip               (dst_ip),
+    .dst_mac              (dst_mac),
+    .src_port             (src_port),
+    .dst_port             (dst_port),
+    .uart_config          (uart_config),
+    .delay_time           (delay_time),
+    .syc_clk_cnt          (syc_clk_cnt),
+    .send_byte_cnt        (send_byte_cnt),
+    .receive_byte_cnt     (receive_byte_cnt),
+    .uart_485_422_sel (uart_485_422_sel)  // 端口映射：0x58 bit0 模式选择（DEC-45）
 
     );
 
@@ -217,28 +217,28 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
     A1 顶层固定 0，仅保留异步通路；取 1 时在综合展开阶段报错，避免静默生成无效硬件。
     */
     generate
-    /*
-     编译期模式裁剪：A1 未定义同步串口的帧格式与时钟恢复策略，宁可综合期失败
-     也不生成静默丢弃数据的硬件；异步分支将未使用的同步时钟固定为 0 以便综合优化。
-    */
-    /*
-     编译期裁剪的工程理由：老源码靠 syc_asyc_switch 运行时切换
-     却从未接通同步采样路径，属于静默功能缺口（DEC-44）。
-     改为 parameter 后，综合器在 elaboration 阶段即可展开单一分支：
-     A1 取 0 时同步时钟线被优化为常量 0，不占用任何逻辑；
-     取 1 时 initial/$finish 显式中断综合，杜绝生成无功能硬件。
-    */
-        if (C_SYNC_MODE == 1) begin : GEN_SYNC_UNSUPPORTED   // 同步串口协议未在 A1 定义
-        initial begin   // 综合期检查，禁止例化未定义同步协议
-            $display("ERROR: C_SYNC_MODE=1 同步串口协议未定义，禁止实例化（DEC-44）");   // 报错说明
-            $finish;   // 终止展开，避免生成无功能逻辑
-                end
-            end else begin : GEN_ASYNC_ONLY   // A1 默认异步模式
-        assign tx_rs232_clk_syc = 1'b0;          // 异步模式不产生同步采样时钟
-        assign tx_rs232_clk_syc_phase = 1'b0;    // 异步模式不产生同步相位时钟
-        assign rs232_rst_n_syc = s_axi_aresetn;  // 同步复位线直接跟随系统复位
+        /*
+         编译期模式裁剪：A1 未定义同步串口的帧格式与时钟恢复策略，宁可综合期失败
+         也不生成静默丢弃数据的硬件；异步分支将未使用的同步时钟固定为 0 以便综合优化。
+        */
+        /*
+         编译期裁剪的工程理由：老源码靠 syc_asyc_switch 运行时切换
+         却从未接通同步采样路径，属于静默功能缺口（DEC-44）。
+         改为 parameter 后，综合器在 elaboration 阶段即可展开单一分支：
+         A1 取 0 时同步时钟线被优化为常量 0，不占用任何逻辑；
+         取 1 时 initial/$finish 显式中断综合，杜绝生成无功能硬件。
+        */
+        if (C_SYNC_MODE == 1) begin : GEN_SYNC_UNSUPPORTED  // 同步串口协议未在 A1 定义
+            initial begin  // 综合期检查，禁止例化未定义同步协议
+                $display("ERROR: C_SYNC_MODE=1 同步串口协议未定义，禁止实例化（DEC-44）");  // 报错说明
+                $finish;  // 终止展开，避免生成无功能逻辑
             end
-        endgenerate
+        end else begin : GEN_ASYNC_ONLY  // A1 默认异步模式
+            assign tx_rs232_clk_syc = 1'b0;          // 异步模式不产生同步采样时钟
+            assign tx_rs232_clk_syc_phase = 1'b0;    // 异步模式不产生同步相位时钟
+            assign rs232_rst_n_syc = s_axi_aresetn;  // 同步复位线直接跟随系统复位
+        end
+    endgenerate
 
     /*
      以太网接收→UART 发送通路：eth_rx_top 在 gmii_clk 域解析帧并写入双口 FIFO，
@@ -247,32 +247,32 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
     */
     // Add user 逻辑 here
     eth_rx_uart_tx # (
-        .C_S_AXI_DATA_WIDTH   (C_S_AXI_DATA_WIDTH),
-        .C_S_AXI_ADDR_WIDTH   (C_S_AXI_ADDR_WIDTH),
+                      .C_S_AXI_DATA_WIDTH   (C_S_AXI_DATA_WIDTH),
+    .C_S_AXI_ADDR_WIDTH   (C_S_AXI_ADDR_WIDTH),
     )
     eth_rx_uart_tx_inst(
-        .uart_485_422_sel (uart_485_422_sel),
+                        .uart_485_422_sel (uart_485_422_sel),
 
-        .rs232_clk_syc        (tx_rs232_clk_syc),
-        .rs232_clk_syc_phase  (tx_rs232_clk_syc_phase),
-        .rs232_clk_asyc       (s_axi_aclk),
-        .rs232_rst_n_asyc     (s_axi_aresetn),
-        .rs232_rst_n_syc      (rs232_rst_n_syc),
-        .gmii_clk             (gmii_clk),
-        .gmii_rst_n           (gmii_rst_n),
-        .gmii_rxd             (gmii_rxd),
-        .gmii_rx_dv           (gmii_rx_dv),
-        .rs232_local_mac      (src_mac),
-        .tx_frame_start_count (tx_frame_start_count),
-        .tx_frame_end_count   (tx_frame_end_count),
-        .sync_async_sw        (sync_async_sw),
-        .uart_tx              (uart_tx),
-        .uart_tx_enable       (uart_tx_enable),
-        .uart_rx_enable       (uart_rx_enable),
-        .uart_tx_clk_syc      (uart_tx_clk_syc),
-        .delay_time           (delay_time),
-        .uart_config          (uart_config),
-        .send_byte_cnt        (send_byte_cnt)
+    .rs232_clk_syc        (tx_rs232_clk_syc),
+    .rs232_clk_syc_phase  (tx_rs232_clk_syc_phase),
+    .rs232_clk_asyc       (s_axi_aclk),
+    .rs232_rst_n_asyc     (s_axi_aresetn),
+    .rs232_rst_n_syc      (rs232_rst_n_syc),
+    .gmii_clk             (gmii_clk),
+    .gmii_rst_n           (gmii_rst_n),
+    .gmii_rxd             (gmii_rxd),
+    .gmii_rx_dv           (gmii_rx_dv),
+    .rs232_local_mac      (src_mac),
+    .tx_frame_start_count (tx_frame_start_count),
+    .tx_frame_end_count   (tx_frame_end_count),
+    .sync_async_sw        (sync_async_sw),
+    .uart_tx              (uart_tx),
+    .uart_tx_enable       (uart_tx_enable),
+    .uart_rx_enable       (uart_rx_enable),
+    .uart_tx_clk_syc      (uart_tx_clk_syc),
+    .delay_time           (delay_time),
+    .uart_config          (uart_config),
+    .send_byte_cnt        (send_byte_cnt)
     );
 
     /*
@@ -281,31 +281,31 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
      与上行通路共用 uart_config 与 delay_time，保证同一通道收发参数一致。
     */
     uart_rx_eth_tx uart_rx_eth_tx_inst(
-        .uart_485_422_sel (uart_485_422_sel),
+                                       .uart_485_422_sel (uart_485_422_sel),
 
-        .gmii_clk       (gmii_clk),
-        .dst_ip         (dst_ip),
-        .dst_mac        (dst_mac),
-        .src_ip         (src_ip),
-        .src_mac        (src_mac),
-        .udp_src_port_i (src_port),
-        .udp_dst_port_i (dst_port),
-        .rx_clk_syc (rx_rs232_clk_syc),  //接收端外部给的同步时钟
-//        .rx_clk_asyc         (s_axi_aclk             ),   //异步没有时钟和tx异步多个时钟 算计数器就行
-        .rx_clk_asyc (s_axi_aclk),  //异步没有时钟和tx异步多个时钟 算计数器就行
-        .rs232_rst_n       (s_axi_aresetn),
-        .gmii_rst          (!gmii_rst_n),
-        .rx_in             (uart_rx),
-        .gmii_txd          (gmii_txd),
-        .gmii_txd_dv       (gmii_txd_dv),
-        .gmii_txd_er       (gmii_txd_er),
-        .rframe_head_count (rx_frame_start_count),
-        .rframe_end_count  (rx_frame_end_count),
-        .asy_asyc_switch   (sync_async_sw),
-        .delay_time        (delay_time),
-        .uart_config       (uart_config),
+    .gmii_clk       (gmii_clk),
+    .dst_ip         (dst_ip),
+    .dst_mac        (dst_mac),
+    .src_ip         (src_ip),
+    .src_mac        (src_mac),
+    .udp_src_port_i (src_port),
+    .udp_dst_port_i (dst_port),
+    .rx_clk_syc (rx_rs232_clk_syc),  //接收端外部给的同步时钟
+    //        .rx_clk_asyc         (s_axi_aclk             ),   //异步没有时钟和tx异步多个时钟 算计数器就行
+    .rx_clk_asyc (s_axi_aclk),  //异步没有时钟和tx异步多个时钟 算计数器就行
+    .rs232_rst_n       (s_axi_aresetn),
+    .gmii_rst          (!gmii_rst_n),
+    .rx_in             (uart_rx),
+    .gmii_txd          (gmii_txd),
+    .gmii_txd_dv       (gmii_txd_dv),
+    .gmii_txd_er       (gmii_txd_er),
+    .rframe_head_count (rx_frame_start_count),
+    .rframe_end_count  (rx_frame_end_count),
+    .asy_asyc_switch   (sync_async_sw),
+    .delay_time        (delay_time),
+    .uart_config       (uart_config),
 
-        .receive_byte_cnt   (receive_byte_cnt)
+    .receive_byte_cnt   (receive_byte_cnt)
     );
 
-    endmodule
+endmodule

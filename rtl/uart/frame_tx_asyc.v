@@ -29,39 +29,39 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
-    /*
-     帧长驱动取数说明（为什么必须两路 FIFO 成对读）：
-     1. 本模块是 eth_rx_top 与异步串口发送核心 asy_uart_tx 之间的桥接（PRB-023 后仅 GMII）：
-     先等待帧长 FIFO 非空的读使能，再按帧长从字节 FIFO 逐字节取出，
-     经 wirte_wen_asyc/wirte_data_asyc 送给 asy_uart_tx。
-     2. 若只看字节 FIFO 的 empty 来发串口，将丢失以太网帧边界，多帧会被串成一条
-     无间隔的串口字节流；帧长 FIFO 非空意味着一帧已完整落盘（DEC-14 整帧丢包），
-     因此本模块以 length_fifo_data 作为循环上界，保证帧与帧之间严格按帧边界切分。
-     3. 时钟与复位：clk 即 rs232_fifo_clk 与串口发送核心的 125M 工作时钟，
-     rst 高有效；两路 FIFO 的读侧与输出寄存器都在 clk 域，写侧由 gmii_clk 驱动，
-     通过双口 FIFO 完成 CDC。
-     4. 三段式 FSM：时序状态寄存器、组合次态（阻塞赋值、default 回 FRAME_STATE_IDLE）、
-     时序输出；FRAME_STATE_DATA_DELAY 插入 6 拍延迟是为了等双口 FIFO 读数据寄存输出
-     与长度计数对齐，避免第一字节被过早送入串口发送器。
-     5. 帧发完后进入 FRAME_STATE_OUTPUT_SIGNAL 等待 tx_finish_asyc（帧间隔完成脉冲）
-     才回 FRAME_STATE_IDLE，使 A1 软件可配帧间隔（DEC-32）在串口侧生效。
-     6. FRAME_STATE_CAL_CRC / FRAME_STATE_WAIT_50MS 为老源码保留的状态枚举，当前 FSM 未使用；
-     CRC 已由上游 UDP 校验和与下游 GMII FCS 承担，帧间隔由 asy_uart_tx 计数。
-    */
+/*
+ 帧长驱动取数说明（为什么必须两路 FIFO 成对读）：
+ 1. 本模块是 eth_rx_top 与异步串口发送核心 asy_uart_tx 之间的桥接（PRB-023 后仅 GMII）：
+ 先等待帧长 FIFO 非空的读使能，再按帧长从字节 FIFO 逐字节取出，
+ 经 wirte_wen_asyc/wirte_data_asyc 送给 asy_uart_tx。
+ 2. 若只看字节 FIFO 的 empty 来发串口，将丢失以太网帧边界，多帧会被串成一条
+ 无间隔的串口字节流；帧长 FIFO 非空意味着一帧已完整落盘（DEC-14 整帧丢包），
+ 因此本模块以 length_fifo_data 作为循环上界，保证帧与帧之间严格按帧边界切分。
+ 3. 时钟与复位：clk 即 rs232_fifo_clk 与串口发送核心的 125M 工作时钟，
+ rst 高有效；两路 FIFO 的读侧与输出寄存器都在 clk 域，写侧由 gmii_clk 驱动，
+ 通过双口 FIFO 完成 CDC。
+ 4. 三段式 FSM：时序状态寄存器、组合次态（阻塞赋值、default 回 FRAME_STATE_IDLE）、
+ 时序输出；FRAME_STATE_DATA_DELAY 插入 6 拍延迟是为了等双口 FIFO 读数据寄存输出
+ 与长度计数对齐，避免第一字节被过早送入串口发送器。
+ 5. 帧发完后进入 FRAME_STATE_OUTPUT_SIGNAL 等待 tx_finish_asyc（帧间隔完成脉冲）
+ 才回 FRAME_STATE_IDLE，使 A1 软件可配帧间隔（DEC-32）在串口侧生效。
+ 6. FRAME_STATE_CAL_CRC / FRAME_STATE_WAIT_50MS 为老源码保留的状态枚举，当前 FSM 未使用；
+ CRC 已由上游 UDP 校验和与下游 GMII FCS 承担，帧间隔由 asy_uart_tx 计数。
+*/
 module frame_tx_asyc(
-    input  wire         clk              ,
-    input  wire         rst              ,
+    input  wire         clk,
+    input  wire         rst,
     //read_fifo_length
     input  wire         length_fifo_empty,
     output reg          length_fifo_rd_en,
-    input  wire  [10:0] length_fifo_data ,
+    input  wire  [10:0] length_fifo_data,
     //read_data_fifo
-    output wire         rs232_fifo_clk   ,
-    input  wire         rdata_fifo_empty ,
-    output reg          rdata_fifo_rd_en ,
-    input  wire  [7:0]  rdata_fifo_data  ,
-    output reg   [7:0]  wirte_data_asyc  ,
-    output reg          wirte_wen_asyc   ,
+    output wire         rs232_fifo_clk,
+    input  wire         rdata_fifo_empty,
+    output reg          rdata_fifo_rd_en,
+    input  wire  [7:0]  rdata_fifo_data,
+    output reg   [7:0]  wirte_data_asyc,
+    output reg          wirte_wen_asyc,
     input  wire         tx_finish_asyc
 
     );
@@ -146,88 +146,88 @@ module frame_tx_asyc(
     //------------second duan------------//
     always @(*) begin
         case (current_state)
-            FRAME_STATE_IDLE:begin
-    /*
-     IDLE 以 rst==0 为启动条件，与上电高有效复位语义一致；
-     一进入 READ_LENGTH 即开始采样帧长 FIFO 空标志。
-    */
-                if (rst == 1'b0)begin
+            FRAME_STATE_IDLE: begin
+                /*
+                 IDLE 以 rst==0 为启动条件，与上电高有效复位语义一致；
+                 一进入 READ_LENGTH 即开始采样帧长 FIFO 空标志。
+                */
+                if (rst == 1'b0) begin
                     nxt_state = FRAME_STATE_READ_LENGTH;
                 end else begin
                     nxt_state = FRAME_STATE_IDLE;
                 end
             end
 
-    /*
-     READ_LENGTH 只在 length_fifo_empty==0 时推进，并在时序块中给出单拍
-     length_fifo_rd_en；此时字节 FIFO 已有整帧数据可用。
-    */
-            FRAME_STATE_READ_LENGTH:begin
-                if (length_fifo_empty == 1'b0)begin
+            /*
+             READ_LENGTH 只在 length_fifo_empty==0 时推进，并在时序块中给出单拍
+             length_fifo_rd_en；此时字节 FIFO 已有整帧数据可用。
+            */
+            FRAME_STATE_READ_LENGTH: begin
+                if (length_fifo_empty == 1'b0) begin
                     nxt_state = FRAME_STATE_READ_DATA;
                 end else begin
                     nxt_state = FRAME_STATE_READ_LENGTH;
                 end
             end
 
-    /*
-     READ_DATA 等待 rdata_fifo_empty==0 后发出 rdata_fifo_rd_en；
-     读到的数据经过下一拍 DATA_DELAY 稳定后再锁存到 wirte_data_asyc。
-    */
-            FRAME_STATE_READ_DATA:begin
-                if (rdata_fifo_empty == 1'b0)begin
+            /*
+             READ_DATA 等待 rdata_fifo_empty==0 后发出 rdata_fifo_rd_en；
+             读到的数据经过下一拍 DATA_DELAY 稳定后再锁存到 wirte_data_asyc。
+            */
+            FRAME_STATE_READ_DATA: begin
+                if (rdata_fifo_empty == 1'b0) begin
                     nxt_state = FRAME_STATE_DATA_DELAY;
                 end else begin
                     nxt_state = FRAME_STATE_READ_DATA;
                 end
             end
 
-    /*
-     DATA_DELAY 固定等待 state_cnt 到 5（3bit 可覆盖），使双口 FIFO 的
-     读数据输出与状态机时序对齐；done_data2crc 仅作为延迟完成脉冲使用。
-    */
-            FRAME_STATE_DATA_DELAY:begin
-                if (done_data2crc == 1'b1)begin
+            /*
+             DATA_DELAY 固定等待 state_cnt 到 5（3bit 可覆盖），使双口 FIFO 的
+             读数据输出与状态机时序对齐；done_data2crc 仅作为延迟完成脉冲使用。
+            */
+            FRAME_STATE_DATA_DELAY: begin
+                if (done_data2crc == 1'b1) begin
                     nxt_state = FRAME_STATE_SAVE_FIFO;
                 end else begin
                     nxt_state = FRAME_STATE_DATA_DELAY;
                 end
             end
 
-    /*
-     SAVE_FIFO 锁存当前 FIFO 字节并同时递增 length_count/frame_count；
-     单拍写使能保证串口发送核心每帧只接收一个字节，不会重复采样同一数据。
-    */
-            FRAME_STATE_SAVE_FIFO:begin
-                    nxt_state = FRAME_STATE_CHOOSE;
+            /*
+             SAVE_FIFO 锁存当前 FIFO 字节并同时递增 length_count/frame_count；
+             单拍写使能保证串口发送核心每帧只接收一个字节，不会重复采样同一数据。
+            */
+            FRAME_STATE_SAVE_FIFO: begin
+                nxt_state = FRAME_STATE_CHOOSE;
             end
 
-            FRAME_STATE_CHOOSE:begin
-    /*
-     CHOOSE 用 length_count == length_fifo_data 判断本帧是否取完：
-     未取完回 READ_DATA 继续下一字节，取完则关闭写使能并进入帧间隔等待态，
-     不会多读下一帧的第一个字节。
-    */
-                if (length_count == length_fifo_data)begin
+            FRAME_STATE_CHOOSE: begin
+                /*
+                 CHOOSE 用 length_count == length_fifo_data 判断本帧是否取完：
+                 未取完回 READ_DATA 继续下一字节，取完则关闭写使能并进入帧间隔等待态，
+                 不会多读下一帧的第一个字节。
+                */
+                if (length_count == length_fifo_data) begin
                     nxt_state = FRAME_STATE_OUTPUT_SIGNAL;
                 end else begin
                     nxt_state = FRAME_STATE_READ_DATA;
                 end
             end
 
-    /*
-     OUTPUT_SIGNAL 等 tx_finish_asyc=1，即串口发送核心完成帧间隔计数后才回到 IDLE，
-     保证帧间隔由统一的 tx_delay_time 寄存器控制（DEC-32）。
-    */
-            FRAME_STATE_OUTPUT_SIGNAL:begin
-                if (tx_finish_asyc == 1'b1)begin
+            /*
+             OUTPUT_SIGNAL 等 tx_finish_asyc=1，即串口发送核心完成帧间隔计数后才回到 IDLE，
+             保证帧间隔由统一的 tx_delay_time 寄存器控制（DEC-32）。
+            */
+            FRAME_STATE_OUTPUT_SIGNAL: begin
+                if (tx_finish_asyc == 1'b1) begin
                     nxt_state = FRAME_STATE_IDLE;
                 end else begin
                     nxt_state = FRAME_STATE_OUTPUT_SIGNAL;
                 end
             end
 
-        default:begin
+            default: begin
                 nxt_state = FRAME_STATE_IDLE;
             end
         endcase
@@ -240,79 +240,79 @@ module frame_tx_asyc(
     //------------third duan------------//
     always @(posedge clk) begin
         if (rst == HIGHT) begin
-                length_count <= 11'd0;
-                state_cnt <= 3'd0;
-                wirte_data_asyc <= 8'h0;
-                wirte_wen_asyc <= 1'b0;
-                frame_count <= 11'd0;
-                length_fifo_rd_en <= 1'b0;
-                rdata_fifo_rd_en <= 1'b0;
-                done_data2crc <= 1'b0;
+            length_count <= 11'd0;
+            state_cnt <= 3'd0;
+            wirte_data_asyc <= 8'h0;
+            wirte_wen_asyc <= 1'b0;
+            frame_count <= 11'd0;
+            length_fifo_rd_en <= 1'b0;
+            rdata_fifo_rd_en <= 1'b0;
+            done_data2crc <= 1'b0;
         end else begin
-        case (current_state)
-            FRAME_STATE_IDLE:begin
-                length_count <= 11'd0;
-                state_cnt <= 3'd0;
-                wirte_data_asyc <= 8'h0;
-                wirte_wen_asyc <= 1'b0;
-                frame_count <= 11'd0;
-                length_fifo_rd_en <= 1'b0;
-                rdata_fifo_rd_en <= 1'b0;
-                end
-
-            FRAME_STATE_READ_LENGTH:begin
-                state_cnt <= 3'd0;
-                if (length_fifo_empty == 1'b0)begin
-                    length_fifo_rd_en <= 1'b1;
-                    end else begin
+            case (current_state)
+                FRAME_STATE_IDLE: begin
+                    length_count <= 11'd0;
+                    state_cnt <= 3'd0;
+                    wirte_data_asyc <= 8'h0;
+                    wirte_wen_asyc <= 1'b0;
+                    frame_count <= 11'd0;
                     length_fifo_rd_en <= 1'b0;
-                    end
-                end
-
-            FRAME_STATE_READ_DATA:begin
-                length_fifo_rd_en <= 1'b0;
-                state_cnt <= 3'd0;
-                if (rdata_fifo_empty == 1'b0)begin
-                    rdata_fifo_rd_en <= 1'b1;
-                    end else begin
                     rdata_fifo_rd_en <= 1'b0;
-                    end
                 end
 
-            FRAME_STATE_DATA_DELAY:begin
-                rdata_fifo_rd_en <= 1'b0;
-                if (state_cnt == 6'd5)begin
-                    done_data2crc <= 1'b1;
-                    state_cnt <= 6'd0;
+                FRAME_STATE_READ_LENGTH: begin
+                    state_cnt <= 3'd0;
+                    if (length_fifo_empty == 1'b0) begin
+                        length_fifo_rd_en <= 1'b1;
                     end else begin
-                    done_data2crc <= 1'b0;
-                    state_cnt <= state_cnt + 1'b1;
+                        length_fifo_rd_en <= 1'b0;
                     end
                 end
 
-            FRAME_STATE_SAVE_FIFO:begin
+                FRAME_STATE_READ_DATA: begin
+                    length_fifo_rd_en <= 1'b0;
+                    state_cnt <= 3'd0;
+                    if (rdata_fifo_empty == 1'b0) begin
+                        rdata_fifo_rd_en <= 1'b1;
+                    end else begin
+                        rdata_fifo_rd_en <= 1'b0;
+                    end
+                end
+
+                FRAME_STATE_DATA_DELAY: begin
+                    rdata_fifo_rd_en <= 1'b0;
+                    if (state_cnt == 6'd5) begin
+                        done_data2crc <= 1'b1;
+                        state_cnt <= 6'd0;
+                    end else begin
+                        done_data2crc <= 1'b0;
+                        state_cnt <= state_cnt + 1'b1;
+                    end
+                end
+
+                FRAME_STATE_SAVE_FIFO: begin
                     wirte_wen_asyc <= 1'b1;
                     wirte_data_asyc <= rdata_fifo_data;
                     frame_count <= frame_count + 1'b1;
                     length_count <= length_count + 1'b1;
                 end
 
-            FRAME_STATE_CHOOSE:begin
-                if (length_count == length_fifo_data)begin
-                    wirte_wen_asyc <= 1'b0;
-                    wirte_data_asyc <= 0;
+                FRAME_STATE_CHOOSE: begin
+                    if (length_count == length_fifo_data) begin
+                        wirte_wen_asyc <= 1'b0;
+                        wirte_data_asyc <= 0;
                     end else begin
-                    wirte_wen_asyc <= 0;
-                    wirte_data_asyc <= wirte_data_asyc;
+                        wirte_wen_asyc <= 0;
+                        wirte_data_asyc <= wirte_data_asyc;
                     end
                 end
 
-            FRAME_STATE_OUTPUT_SIGNAL:begin
-                wirte_wen_asyc <= 1'b0;
-                state_cnt <= 3'd0;
+                FRAME_STATE_OUTPUT_SIGNAL: begin
+                    wirte_wen_asyc <= 1'b0;
+                    state_cnt <= 3'd0;
                 end
 
-            default:begin
+                default: begin
                 end
             endcase
         end

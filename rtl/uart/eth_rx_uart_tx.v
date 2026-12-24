@@ -45,50 +45,50 @@ frame_tx_asyc 在 rs232_clk_asyc 域依据帧长 FIFO 逐字节取数并按 delay_time 插入
 module eth_rx_uart_tx#(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
     parameter integer C_S_AXI_ADDR_WIDTH = 7
-)
-(
+    )
+    (
     /*
       物理模式与复位组：uart_485_422_sel 仅送发送侧做 485 半双工方向控制；
       rs232_rst_n_asyc 低有效复位串口侧状态机与双口 FIFO，gmii_rst_n 复位 GMII 侧。
     */
-    input  wire         uart_485_422_sel     ,
-    input  wire         rs232_clk_syc        ,
-    input  wire         rs232_clk_syc_phase  ,
-    input  wire         rs232_clk_asyc       ,
-    input  wire         rs232_rst_n_asyc     ,
-    input  wire         rs232_rst_n_syc      ,
+    input  wire         uart_485_422_sel,
+    input  wire         rs232_clk_syc,
+    input  wire         rs232_clk_syc_phase,
+    input  wire         rs232_clk_asyc,
+    input  wire         rs232_rst_n_asyc,
+    input  wire         rs232_rst_n_syc,
     /*
       GMII 接收侧接口：gmii_rxd[7:0] 与 gmii_rx_dv 在 gmii_clk 上升沿采样，
       rs232_local_mac 用于 eth_rx_top 的目标 MAC 过滤，命中后载荷才写入 FIFO。
     */
-    input  wire         gmii_clk             ,
-    input  wire         gmii_rst_n           ,
-    input  wire  [7:0]  gmii_rxd             ,
-    input  wire         gmii_rx_dv           ,
-    input  wire  [47:0] rs232_local_mac      ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
+    input  wire  [7:0]  gmii_rxd,
+    input  wire         gmii_rx_dv,
+    input  wire  [47:0] rs232_local_mac,
     /*
       老 IP 帧头/帧尾计数配置字：A1 由 eth_rx_top 解析 UDP 长度而非计数 55/D5，
       故这两个端口在异步 GMII 通路中不消费，仅作端口兼容保留。
     */
-    input  wire  [2:0]  tx_frame_start_count ,
-    input  wire  [2:0]  tx_frame_end_count   ,
-    input  wire         sync_async_sw        ,
+    input  wire  [2:0]  tx_frame_start_count,
+    input  wire  [2:0]  tx_frame_end_count,
+    input  wire         sync_async_sw,
     /*
       串口输出组：uart_tx 为异步串行电平；uart_tx_enable/uart_rx_enable 为
       DEC-45 后的方向使能；uart_tx_clk_syc 在异步模式下恒 0。
     */
-    output wire         uart_tx              ,
-    output wire         uart_tx_clk_syc      ,
-    output wire         uart_tx_enable       ,
-    output wire         uart_rx_enable       ,
+    output wire         uart_tx,
+    output wire         uart_tx_clk_syc,
+    output wire         uart_tx_enable,
+    output wire         uart_rx_enable,
     /*
       配置与统计：delay_time 为帧间隔（默认 512000 拍 ≈ 4.096ms@125M，DEC-32）；
       uart_config 由软件按 125M/baud 换算直写（DEC-31）；send_byte_cnt 为端口发送字节数。
     */
-    input  wire  [31:0] delay_time           ,
-    input  wire  [31:0] uart_config          ,
+    input  wire  [31:0] delay_time,
+    input  wire  [31:0] uart_config,
     output wire  [31:0] send_byte_cnt
-);
+    );
 
     /*
       GMII 通路连线：rs232_leng_* 与 rs232_data_* 为 eth_rx_top 双口 FIFO 的
@@ -115,19 +115,19 @@ module eth_rx_uart_tx#(
       rd_data_en/rd_length_en 由下游 frame_tx_asyc 按帧长成对驱动。
     */
     eth_rx_top eth_rx_top_inst(
-        .rs232_clk         (rs232_clk_asyc),
-        .gmii_clk          (gmii_clk),
-        .gmii_rst_n        (gmii_rst_n),
-        .gmii_rxd          (gmii_rxd),
-        .gmii_rx_dv        (gmii_rx_dv),
-        .rs232_local_mac   (rs232_local_mac),
-        .rd_data_en        (rs232_data_rd_en_gmii),
-        .rd_length_en      (rs232_leng_rd_en_gmii),
-        .rx_data_out       (rs232_data_in_gmii),
-        .fream_length_out  (rs232_fream_leng_gmii),
-        .length_fifo_empty (rs232_leng_empty_gmii),
-        .data_fifo_empty   (rs232_data_empty_gmii),
-        .drop_cnt          ()
+                               .rs232_clk         (rs232_clk_asyc),
+    .gmii_clk          (gmii_clk),
+    .gmii_rst_n        (gmii_rst_n),
+    .gmii_rxd          (gmii_rxd),
+    .gmii_rx_dv        (gmii_rx_dv),
+    .rs232_local_mac   (rs232_local_mac),
+    .rd_data_en        (rs232_data_rd_en_gmii),
+    .rd_length_en      (rs232_leng_rd_en_gmii),
+    .rx_data_out       (rs232_data_in_gmii),
+    .fream_length_out  (rs232_fream_leng_gmii),
+    .length_fifo_empty (rs232_leng_empty_gmii),
+    .data_fifo_empty   (rs232_data_empty_gmii),
+    .drop_cnt          ()
     );
     /*
       帧长驱动取数：frame_tx_asyc 先依据帧长 FIFO 非空确认一帧已完整落盘，
@@ -135,18 +135,18 @@ module eth_rx_uart_tx#(
       rs232_fifo_clk 回送本层仅为老接口兼容，实际读时钟即 clk。
     */
     frame_tx_asyc frame_tx_asyc_inst (
-        .clk               (rs232_clk_asyc),
-        .rst               (!rs232_rst_n_asyc),
-        .rs232_fifo_clk    (rs232_fifo_clk_asyc),
-        .length_fifo_empty (rs232_leng_empty_gmii),
-        .length_fifo_rd_en (rs232_leng_rd_en_gmii),
-        .length_fifo_data  (rs232_fream_leng_gmii),
-        .rdata_fifo_empty  (rs232_data_empty_gmii),
-        .rdata_fifo_rd_en  (rs232_data_rd_en_gmii),
-        .rdata_fifo_data   (rs232_data_in_gmii),
-        .wirte_data_asyc   (wirte_data_gmii),
-        .wirte_wen_asyc    (wirte_wen_gmii),
-        .tx_finish_asyc    (tx_finish_gmii)
+                                      .clk               (rs232_clk_asyc),
+    .rst               (!rs232_rst_n_asyc),
+    .rs232_fifo_clk    (rs232_fifo_clk_asyc),
+    .length_fifo_empty (rs232_leng_empty_gmii),
+    .length_fifo_rd_en (rs232_leng_rd_en_gmii),
+    .length_fifo_data  (rs232_fream_leng_gmii),
+    .rdata_fifo_empty  (rs232_data_empty_gmii),
+    .rdata_fifo_rd_en  (rs232_data_rd_en_gmii),
+    .rdata_fifo_data   (rs232_data_in_gmii),
+    .wirte_data_asyc   (wirte_data_gmii),
+    .wirte_wen_asyc    (wirte_wen_gmii),
+    .tx_finish_asyc    (tx_finish_gmii)
     );
     /*
       异步串口发送核心：sys_clk 接 rs232_clk_asyc（A1 统一 125M），
@@ -154,24 +154,24 @@ module eth_rx_uart_tx#(
       send_byte_cnt 由本核心按写入发送缓存的有效字节累加（DEC-20/PRB-023）。
     */
     asy_uart_tx asy_uart_tx_inst(
-        .uart_485_422_sel (uart_485_422_sel),
-        .sys_clk          (rs232_clk_asyc),
-        .sys_rst_n        (rs232_rst_n_asyc),
-        .uart_config      (uart_config),
-        .uart_mode        (32'd0),
-        .tx_delay_time    (delay_time),
-        .tx_wren          (wirte_wen_gmii),
-        .tx_wrda          (wirte_data_gmii),
-        .uart_tx          (tx_bit_out_gmii),
-        .uart_tx_enable   (uart_tx_enable_gmii),
-        .uart_rx_enable   (uart_rx_enable_gmii),
-        .tx_finish_asyc   (tx_finish_gmii),
-        .send_byte_cnt    (send_byte_cnt)
+                                 .uart_485_422_sel (uart_485_422_sel),
+    .sys_clk          (rs232_clk_asyc),
+    .sys_rst_n        (rs232_rst_n_asyc),
+    .uart_config      (uart_config),
+    .uart_mode        (32'd0),
+    .tx_delay_time    (delay_time),
+    .tx_wren          (wirte_wen_gmii),
+    .tx_wrda          (wirte_data_gmii),
+    .uart_tx          (tx_bit_out_gmii),
+    .uart_tx_enable   (uart_tx_enable_gmii),
+    .uart_rx_enable   (uart_rx_enable_gmii),
+    .tx_finish_asyc   (tx_finish_gmii),
+    .send_byte_cnt    (send_byte_cnt)
     );
 
     assign uart_tx        = tx_bit_out_gmii;
     assign uart_tx_enable = uart_tx_enable_gmii;
     assign uart_rx_enable = uart_rx_enable_gmii;
-    assign uart_tx_clk_syc = 1'b0;   /* DEC-44：A1 固定异步模式，无同步发送时钟 */
+    assign uart_tx_clk_syc = 1'b0;  /* DEC-44：A1 固定异步模式，无同步发送时钟 */
 
 endmodule

@@ -49,25 +49,25 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
  6. RS-422 固定全双工（DEC-45）：uart_485_422_sel=0 时 uart_tx_enable 与
  uart_rx_enable 恒为 1，uart_422_dir 端口与只收/只发/单向配置已彻底移除。
 */
-    module asy_uart_tx(
-        input wire uart_485_422_sel,  //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
+module asy_uart_tx(
+    input wire uart_485_422_sel,  //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
 
-        input  wire         sys_clk       ,
-        input  wire         sys_rst_n     ,
-        input  wire  [31:0] uart_config   ,
-        input  wire  [31:0] uart_mode     ,
-        input  wire         tx_wren       ,
-        input  wire  [7:0]  tx_wrda       ,
-        input  wire  [31:0] tx_delay_time ,
-        output wire         uart_tx_enable,
-        output wire         uart_rx_enable,
-        output reg          uart_tx       ,
-        output reg          tx_finish_asyc    ,
-        output wire  [31:0] send_byte_cnt
+    input  wire         sys_clk,
+    input  wire         sys_rst_n,
+    input  wire  [31:0] uart_config,
+    input  wire  [31:0] uart_mode,
+    input  wire         tx_wren,
+    input  wire  [7:0]  tx_wrda,
+    input  wire  [31:0] tx_delay_time,
+    output wire         uart_tx_enable,
+    output wire         uart_rx_enable,
+    output reg          uart_tx,
+    output reg          tx_finish_asyc,
+    output wire  [31:0] send_byte_cnt
 
     );
 
-    parameter [30:0] INITIAL_SETUP = 32'd1085;   // 125M 统一时钟下 115200bps 默认分频 1085（DEC-11/31）
+    parameter [30:0] INITIAL_SETUP = 32'd1085;  // 125M 统一时钟下 115200bps 默认分频 1085（DEC-11/31）
     /*
      状态编码：TX_STATE_DATA_READ 为单拍取数瞬时态，TX_STATE_BIT_START~TX_STATE_BIT_SEVEN 覆盖最多 8 个数据位，
      TX_STATE_PARITY 可选，TX_STATE_STOP/TX_STATE_SECOND_STOP 覆盖 1~2 停止位；TX_STATE_WAIT_50MS 与
@@ -185,8 +185,8 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
      这样 TX_STATE_IDLE 不会在方向尚未稳定时抢占起始位。
     */
     assign tx_shifting = (cur_state >= TX_STATE_SHIFT_FIRST) && (cur_state <= TX_STATE_SHIFT_LAST);
-    assign rs485_dir_ready = (uart_485_422_sel == 1'b0) ||   //422 无需方向切换
-                            (rs485_tx_hold && (rs485_setup_cnt >= RS485_SETUP));
+    assign rs485_dir_ready = (uart_485_422_sel == 1'b0) ||  //422 无需方向切换
+    (rs485_tx_hold && (rs485_setup_cnt >= RS485_SETUP));
 
     /*
     ---------------------------------------------------------------
@@ -195,19 +195,19 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     单时钟域 125M 工作，保持 wr_en/rd_en/din/dout/full/empty 语义不变。
     */
     sync_fifo #(  // 8bit x 2048 发送缓存
-        .C_DATA_WIDTH (8),  // 串口字节流宽度
-        .C_ADDR_WIDTH (11)  // 11 位地址对应 2048B 深度
+                .C_DATA_WIDTH (8),  // 串口字节流宽度
+    .C_ADDR_WIDTH (11)              // 11 位地址对应 2048B 深度
     ) tx_fifo_inst (
-        .clk (sys_clk),       // 统一 125M 时钟
-        .rst_n (sys_rst_n),   // 低有效复位
-        .wr_en (tx_wren),     // 上层写入使能
-        .wr_data (tx_wrda),   // 写入字节
-        .rd_en (tx_rden),     // 发送状态机读取使能
-        .rd_data (tx_rdata),  // 读出字节
-        .full (tx_full),      // 满标志用于整帧丢弃判定
-        .empty (tx_empty),    // 空标志用于启动发送判定
-        .almost_full (),      // 近满标志留空
-        .data_count ()        // 占用深度留空
+    .clk (sys_clk),       // 统一 125M 时钟
+    .rst_n (sys_rst_n),   // 低有效复位
+    .wr_en (tx_wren),     // 上层写入使能
+    .wr_data (tx_wrda),   // 写入字节
+    .rd_en (tx_rden),     // 发送状态机读取使能
+    .rd_data (tx_rdata),  // 读出字节
+    .full (tx_full),      // 满标志用于整帧丢弃判定
+    .empty (tx_empty),    // 空标志用于启动发送判定
+    .almost_full (),      // 近满标志留空
+    .data_count ()        // 占用深度留空
     );
 
     /*
@@ -225,10 +225,10 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n) begin
             tx_empty_r0 <= 1'b1;
-    /*
-     FIFO 空标志两级同步：直接由 tx_empty 判断发起取数会与同步 FIFO 读指针更新产生
-     竞争，打两拍后得到稳定的 tx_send 启动条件，避免 IDLE 态反复抖动。
-    */
+            /*
+             FIFO 空标志两级同步：直接由 tx_empty 判断发起取数会与同步 FIFO 读指针更新产生
+             竞争，打两拍后得到稳定的 tx_send 启动条件，避免 IDLE 态反复抖动。
+            */
             tx_empty_r0 <= 1'b1;
             tx_empty_r1 <= 1'b1;
         end else begin
@@ -252,7 +252,7 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
         end
     end
 
-/*-------------------------------------------------------------------*/
+    /*-------------------------------------------------------------------*/
     /*
      FSM 第 ① 段（状态寄存器）：仅控制通路复位，复位后进入安全态 TX_STATE_IDLE，
      数据通路 send_data 与 uart_config_r 的复位分别处理，降低复位网络扇出（§7.3.2、§11.1）。
@@ -284,46 +284,46 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
             TX_STATE_IDLE: begin
                 if (uart_mode[0] == 1'b1)
                     nxt_state = TX_STATE_IDLE;
-                else if (tx_send == 1'b1 && rs485_dir_ready)   //this is data in FIFO,start to send(485 需等方向建立完成)
+                else if (tx_send == 1'b1 && rs485_dir_ready)  // FIFO 有数据且 485 方向已建立
                     nxt_state = TX_STATE_DATA_READ;
                 else
                     nxt_state = TX_STATE_IDLE;
             end
 
-    /*
-     TX_STATE_DATA_READ 瞬时态：由 tx_rden 在下一拍读出同步 FIFO 的 1 字节，
-     随后无条件进入 TX_STATE_BIT_START，保证每帧只取 1 字节，不会连读破坏字节边界。
-    */
+            /*
+             TX_STATE_DATA_READ 瞬时态：由 tx_rden 在下一拍读出同步 FIFO 的 1 字节，
+             随后无条件进入 TX_STATE_BIT_START，保证每帧只取 1 字节，不会连读破坏字节边界。
+            */
             TX_STATE_DATA_READ: begin
                 nxt_state = TX_STATE_BIT_START;
             end
 
-    /*
-     起始位态按 data_bits 直接跳到对应首个数据位态，避免为 5~7 位配置插入额外的
-     空数据位状态；只有 zero_baud_counter=1 才推进，保证每位宽度等于 clocks_per_baud。
-    */
-            TX_STATE_BIT_START: begin   //when start,need to config data bits
+            /*
+             起始位态按 data_bits 直接跳到对应首个数据位态，避免为 5~7 位配置插入额外的
+             空数据位状态；只有 zero_baud_counter=1 才推进，保证每位宽度等于 clocks_per_baud。
+            */
+            TX_STATE_BIT_START: begin  //when start,need to config data bits
                 if (zero_baud_counter) begin
                     case (data_bits)
                         2'b00: nxt_state = TX_STATE_BIT_ZERO;
                         2'b01: nxt_state = TX_STATE_BIT_ONE;
                         2'b10: nxt_state = TX_STATE_BIT_TWO;
                         2'b11: nxt_state = TX_STATE_BIT_THREE;
-    /*
-     非法态兜底：default 回 TX_STATE_IDLE 并清零波特率计数，
-     配合 RS-485 方向窗口的时序释放，保证任何异常状态都不会把总线永久钳在发送态。
-    */
+                        /*
+                         非法态兜底：default 回 TX_STATE_IDLE 并清零波特率计数，
+                         配合 RS-485 方向窗口的时序释放，保证任何异常状态都不会把总线永久钳在发送态。
+                        */
                         default: nxt_state = TX_STATE_BIT_ZERO;
                     endcase
                 end else
-                    nxt_state = TX_STATE_BIT_START;
+                nxt_state = TX_STATE_BIT_START;
             end
 
-    /*
-     数据位逐位推进链（TX_STATE_BIT_ZERO~TX_STATE_BIT_SIX）：每态只等待 zero_baud_counter 单拍脉冲，
-     结构完全同构，便于综合器共享比较逻辑；5/6/7 位配置由 TX_STATE_BIT_START 的
-     跳转目标跳过尾部状态实现，无需额外位计数器。
-    */
+            /*
+             数据位逐位推进链（TX_STATE_BIT_ZERO~TX_STATE_BIT_SIX）：每态只等待 zero_baud_counter 单拍脉冲，
+             结构完全同构，便于综合器共享比较逻辑；5/6/7 位配置由 TX_STATE_BIT_START 的
+             跳转目标跳过尾部状态实现，无需额外位计数器。
+            */
             TX_STATE_BIT_ZERO: begin
                 if (zero_baud_counter)
                     nxt_state = TX_STATE_BIT_ONE;
@@ -373,10 +373,10 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
                     nxt_state = TX_STATE_BIT_SIX;
             end
 
-    /*
-     最高数据位结束后按 use_parity 决定进入校验态还是停止位态；
-     TX_STATE_STOP 按 dblstop 决定是否再发 1 位停止位，然后进入帧间隔等待态。
-    */
+            /*
+             最高数据位结束后按 use_parity 决定进入校验态还是停止位态；
+             TX_STATE_STOP 按 dblstop 决定是否再发 1 位停止位，然后进入帧间隔等待态。
+            */
             TX_STATE_BIT_SEVEN: begin
                 if (zero_baud_counter)
                     nxt_state = (use_parity)? TX_STATE_PARITY : TX_STATE_STOP;
@@ -384,11 +384,11 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
                     nxt_state = TX_STATE_BIT_SEVEN;
             end
 
-    /*
-     校验与停止位链：TX_STATE_PARITY 仅在 use_parity=1 时到达；
-     TX_STATE_STOP 与 TX_STATE_SECOND_STOP 按 dblstop 决定是否发满两位停止位，
-     结束时统一进入 TX_STATE_WAIT_50MS 做帧间隔调度。
-    */
+            /*
+             校验与停止位链：TX_STATE_PARITY 仅在 use_parity=1 时到达；
+             TX_STATE_STOP 与 TX_STATE_SECOND_STOP 按 dblstop 决定是否发满两位停止位，
+             结束时统一进入 TX_STATE_WAIT_50MS 做帧间隔调度。
+            */
             TX_STATE_PARITY: begin
                 if (zero_baud_counter)
                     nxt_state = TX_STATE_STOP;
@@ -403,23 +403,23 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
                     else
                         nxt_state = TX_STATE_WAIT_50MS;
                 end else
-                    nxt_state = TX_STATE_STOP;
+                nxt_state = TX_STATE_STOP;
             end
 
-    /*
-     帧间隔调度：若缓存已空则转入 TX_STATE_START_50MS 启动间隔计数；
-     若缓存仍有新帧则直接回 TX_STATE_IDLE 立即发送，既满足帧间最小间隔又不损失背靠背吞吐。
-    */
-            TX_STATE_WAIT_50MS:begin
-                if (tx_empty_r1 == 1'b1)begin
+            /*
+             帧间隔调度：若缓存已空则转入 TX_STATE_START_50MS 启动间隔计数；
+             若缓存仍有新帧则直接回 TX_STATE_IDLE 立即发送，既满足帧间最小间隔又不损失背靠背吞吐。
+            */
+            TX_STATE_WAIT_50MS: begin
+                if (tx_empty_r1 == 1'b1) begin
                     nxt_state = TX_STATE_START_50MS;
                 end else begin
                     nxt_state = TX_STATE_IDLE;
                 end
             end
 
-            TX_STATE_START_50MS:begin
-                if (tx_finish_asyc == 1'b1)begin
+            TX_STATE_START_50MS: begin
+                if (tx_finish_asyc == 1'b1) begin
                     nxt_state = TX_STATE_IDLE;
                 end else begin
                     nxt_state = TX_STATE_START_50MS;
@@ -489,7 +489,7 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
             send_data <= 8'hff;
         else begin
             if (!tx_busy)
-                send_data <= tx_rdata;   //when idle,update tx data
+                send_data <= tx_rdata;  //when idle,update tx data
             else begin
                 if (zero_baud_counter)
                     send_data <= {1'b0, send_data[7:1]};
@@ -509,36 +509,36 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     */
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n) begin
-            uart_tx <= 1'b1;   //default for high
+            uart_tx <= 1'b1;  //default for high
             calc_parity <= 1'b0;
         end else begin
-            if (uart_mode[0] == 1'b0)begin
-                if (nxt_state == TX_STATE_BIT_START) begin   //start bit is low
-                uart_tx <= 1'b0;
-                calc_parity <= 1'b0;   //clear calc_parity
+            if (uart_mode[0] == 1'b0) begin
+                if (nxt_state == TX_STATE_BIT_START) begin  //start bit is low
+                    uart_tx <= 1'b0;
+                    calc_parity <= 1'b0;  //clear calc_parity
                 end else if ((nxt_state >= TX_STATE_BIT_ZERO) &&
-                             (nxt_state <= TX_STATE_BIT_SEVEN)) begin
-                if (zero_baud_counter) begin
-                    uart_tx <= send_data[0];
-                    calc_parity <= calc_parity ^ send_data[0];
+                              (nxt_state <= TX_STATE_BIT_SEVEN)) begin
+                    if (zero_baud_counter) begin
+                        uart_tx <= send_data[0];
+                        calc_parity <= calc_parity ^ send_data[0];
                     end
                 end else if (nxt_state == TX_STATE_PARITY) begin
-                if (zero_baud_counter) begin
-                    if (fixd_parity)   //use mask or space parity
-                        uart_tx <= fixdp_value;
-                    else begin
-                        if (parity_odd)
-                            uart_tx <= ~calc_parity;   //odd parity
-                        else
-                            uart_tx <= calc_parity;   //even parity
+                    if (zero_baud_counter) begin
+                        if (fixd_parity)  //use mask or space parity
+                            uart_tx <= fixdp_value;
+                        else begin
+                            if (parity_odd)
+                                uart_tx <= ~calc_parity;  //odd parity
+                            else
+                                uart_tx <= calc_parity;  //even parity
                         end
                     end
                 end else if ((nxt_state == TX_STATE_STOP) ||
-                             (nxt_state == TX_STATE_SECOND_STOP)) begin
-                if (zero_baud_counter)
-                    uart_tx <= 1'b1;
+                              (nxt_state == TX_STATE_SECOND_STOP)) begin
+                    if (zero_baud_counter)
+                        uart_tx <= 1'b1;
                 end else begin
-                uart_tx <= 1'b1;
+                    uart_tx <= 1'b1;
                 end
             end
         end
@@ -562,7 +562,7 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
                 baud_counter <= clocks_per_baud;
                 zero_baud_counter <= 1'b0;
             end else if ((nxt_state >= TX_STATE_BIT_START) &&
-                         (nxt_state <= TX_STATE_SECOND_STOP)) begin
+                          (nxt_state <= TX_STATE_SECOND_STOP)) begin
                 if (baud_counter == 24'b1) begin
                     baud_counter <= clocks_per_baud;
                     zero_baud_counter <= 1'b1;
@@ -597,17 +597,17 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
         end
     end
 
-    always @(posedge sys_clk or negedge sys_rst_n)begin
-    if (!sys_rst_n)begin
-    /*
-     帧间隔计数器：仅在 TX_STATE_START_50MS 且缓存仍空时自增，退出该态即清零；
-     与 tx_delay_time 比较相等时产生 tx_finish_asyc 单拍完成脉冲，状态机据此回 IDLE。
-    */
-        delay_50ms <= 32'd0;
-        end else if (cur_state == TX_STATE_START_50MS && tx_empty_r1 == 1'b1)begin
-        delay_50ms <= delay_50ms + 1'b1;
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) begin
+            /*
+             帧间隔计数器：仅在 TX_STATE_START_50MS 且缓存仍空时自增，退出该态即清零；
+             与 tx_delay_time 比较相等时产生 tx_finish_asyc 单拍完成脉冲，状态机据此回 IDLE。
+            */
+            delay_50ms <= 32'd0;
+        end else if (cur_state == TX_STATE_START_50MS && tx_empty_r1 == 1'b1) begin
+            delay_50ms <= delay_50ms + 1'b1;
         end else begin
-        delay_50ms <= 32'd0;
+            delay_50ms <= 32'd0;
         end
     end
 
@@ -615,74 +615,74 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
      帧完成脉冲：delay_50ms==tx_delay_time 时置 tx_finish_asyc，
      状态机回 IDLE 时清零；供 frame_tx_asyc 判断帧间隔已结束。
     */
-    always @(posedge sys_clk or negedge sys_rst_n)begin
-        if (!sys_rst_n)begin
-        tx_finish_asyc <= 1'd0;
-        end else if (delay_50ms == tx_delay_time)begin
-        tx_finish_asyc <= 1'd1;
-        end else if (nxt_state == TX_STATE_IDLE)begin
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) begin
+            tx_finish_asyc <= 1'd0;
+        end else if (delay_50ms == tx_delay_time) begin
+            tx_finish_asyc <= 1'd1;
+        end else if (nxt_state == TX_STATE_IDLE) begin
             tx_finish_asyc <= 1'd0;
         end else begin
-        tx_finish_asyc <= tx_finish_asyc;
+            tx_finish_asyc <= tx_finish_asyc;
         end
     end
 
-/*
------------------------------------------------------------------------------
-485 半双工发送窗口
- 1) 有待发数据且状态机处于空闲时提前占用总线(DE 提前于起始位 RS485_SETUP 个时钟)
- 2) 移位期间强制占用总线
- 3) 最后一个停止位结束后再保持一个比特时间, 让最后一位完整发出后释放总线
------------------------------------------------------------------------------
-*/
-always @(posedge sys_clk or negedge sys_rst_n) begin
-    if (!sys_rst_n)
-        rs485_tx_hold <= 1'b0;
-    else if (!uart_485_422_sel)
-        rs485_tx_hold <= 1'b0;   //422 模式不做半双工自动方向切换
-    else if (tx_shifting)
-        rs485_tx_hold <= 1'b1;   //正在移位, 必须占用总线
-    else if (tx_send && (cur_state == TX_STATE_IDLE) && !rs485_tx_hold)
-        rs485_tx_hold <= 1'b1;   //有待发数据, 提前占用总线
-    else if (rs485_hold_cnt >= clocks_per_baud)
-        rs485_tx_hold <= 1'b0;   //移位结束后延时释放总线
+    /*
+    -----------------------------------------------------------------------------
+    485 半双工发送窗口
+     1) 有待发数据且状态机处于空闲时提前占用总线(DE 提前于起始位 RS485_SETUP 个时钟)
+     2) 移位期间强制占用总线
+     3) 最后一个停止位结束后再保持一个比特时间, 让最后一位完整发出后释放总线
+    -----------------------------------------------------------------------------
+    */
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n)
+            rs485_tx_hold <= 1'b0;
+        else if (!uart_485_422_sel)
+            rs485_tx_hold <= 1'b0;  //422 模式不做半双工自动方向切换
+        else if (tx_shifting)
+            rs485_tx_hold <= 1'b1;  //正在移位, 必须占用总线
+        else if (tx_send && (cur_state == TX_STATE_IDLE) && !rs485_tx_hold)
+            rs485_tx_hold <= 1'b1;  //有待发数据, 提前占用总线
+        else if (rs485_hold_cnt >= clocks_per_baud)
+            rs485_tx_hold <= 1'b0;  //移位结束后延时释放总线
     end
 
     /*
      总线保持计数：移位结束后按 clocks_per_baud 计数，
      保证最后一位停止位完整送出后才释放 DE，避免尾部被截断。
     */
-always @(posedge sys_clk or negedge sys_rst_n) begin
-    if (!sys_rst_n)
-        rs485_hold_cnt <= 24'd0;
-    else if (tx_shifting || !rs485_tx_hold || (rs485_setup_cnt < RS485_SETUP))
-        rs485_hold_cnt <= 24'd0;
-    else if (rs485_hold_cnt < clocks_per_baud)
-        rs485_hold_cnt <= rs485_hold_cnt + 1'b1;
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n)
+            rs485_hold_cnt <= 24'd0;
+        else if (tx_shifting || !rs485_tx_hold || (rs485_setup_cnt < RS485_SETUP))
+            rs485_hold_cnt <= 24'd0;
+        else if (rs485_hold_cnt < clocks_per_baud)
+            rs485_hold_cnt <= rs485_hold_cnt + 1'b1;
     end
 
     /*
      方向建立计数：rs485_tx_hold 置位后计满 RS485_SETUP=20 拍，
      rs485_dir_ready 才放行 IDLE→TX_STATE_DATA_READ，给收发器 DE 建立余量。
     */
-always @(posedge sys_clk or negedge sys_rst_n) begin
-    if (!sys_rst_n)
-        rs485_setup_cnt <= 8'd0;
-    else if (!rs485_tx_hold)
-        rs485_setup_cnt <= 8'd0;
-    else if (rs485_setup_cnt < RS485_SETUP)
-        rs485_setup_cnt <= rs485_setup_cnt + 1'b1;
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n)
+            rs485_setup_cnt <= 8'd0;
+        else if (!rs485_tx_hold)
+            rs485_setup_cnt <= 8'd0;
+        else if (rs485_setup_cnt < RS485_SETUP)
+            rs485_setup_cnt <= rs485_setup_cnt + 1'b1;
     end
 
-/*
------------------------------------------------------------------------------
-收发使能输出
- 485 半双工: 发送窗口内 uart_tx_enable=1 / uart_rx_enable=0(驱动总线)
-             其余时间   uart_tx_enable=0 / uart_rx_enable=1(释放总线接收)
- 422       : 固定全双工，收发同时使能，移除 uart_422_dir 与单向/只收/只发配置（DEC-45）
------------------------------------------------------------------------------
-*/
-assign uart_tx_enable = uart_485_422_sel ? rs485_tx_hold : 1'b1;   // 422 全双工恒使能发送器
-assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : 1'b1;  // 422 全双工恒使能接收器
+    /*
+    -----------------------------------------------------------------------------
+    收发使能输出
+     485 半双工: 发送窗口内 uart_tx_enable=1 / uart_rx_enable=0(驱动总线)
+                 其余时间   uart_tx_enable=0 / uart_rx_enable=1(释放总线接收)
+     422       : 固定全双工，收发同时使能，移除 uart_422_dir 与单向/只收/只发配置（DEC-45）
+    -----------------------------------------------------------------------------
+    */
+    assign uart_tx_enable = uart_485_422_sel ? rs485_tx_hold : 1'b1;   // 422 全双工恒使能发送器
+    assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : 1'b1;  // 422 全双工恒使能接收器
 
 endmodule

@@ -19,7 +19,7 @@ v1.0  2026-12-24 18:30  lindt  创建，替代老源码对 Xilinx FIFO IP 的直接依赖
 module async_fifo #(
     parameter integer C_DATA_WIDTH = 8,  // 数据位宽：8=字节流，32=CAN 字
     parameter integer C_ADDR_WIDTH = 11  // 地址位宽：11 对应 2048 深度
-)(
+    )(
     input wire wr_clk,                           // 写时钟域
     input wire wr_rst_n,                         // 写域复位，低有效
     input wire rd_clk,                           // 读时钟域
@@ -33,7 +33,7 @@ module async_fifo #(
     output wire almost_full,                     // 写域近满，预留同步余量
     output wire [C_ADDR_WIDTH:0] wr_data_count,  // 写域近似占用深度
     output wire [C_ADDR_WIDTH:0] rd_data_count   // 读域近似占用深度
-);
+    );
 
     /*
     深度由地址位宽派生，避免参数与容量写两处产生不一致。
@@ -68,16 +68,16 @@ module async_fifo #(
     */
     reg [C_DATA_WIDTH - 1:0] mem [0:C_DEPTH - 1];
 
-    integer i;   // 复位循环索引，仅用于仿真初始化
+    integer i;  // 复位循环索引，仅用于仿真初始化
 
     /*
     二进制指针转格雷码：最高位保持不变，其余相邻位异或；
     格雷码相邻计数仅翻转一位，避免跨域同步时采到跳变中的多位指针。
     */
     assign wr_gray_next = {wr_bin_ptr[C_ADDR_WIDTH],
-                           wr_bin_ptr[C_ADDR_WIDTH:1] ^ wr_bin_ptr[C_ADDR_WIDTH - 1:0]};
+    wr_bin_ptr[C_ADDR_WIDTH:1] ^ wr_bin_ptr[C_ADDR_WIDTH - 1:0]};
     assign rd_gray_next = {rd_bin_ptr[C_ADDR_WIDTH],
-                           rd_bin_ptr[C_ADDR_WIDTH:1] ^ rd_bin_ptr[C_ADDR_WIDTH - 1:0]};
+    rd_bin_ptr[C_ADDR_WIDTH:1] ^ rd_bin_ptr[C_ADDR_WIDTH - 1:0]};
 
     // 格雷码转二进制：从高位向低位逐级异或累加，用于占用深度计算。
     function [C_ADDR_WIDTH:0] gray_to_bin;
@@ -101,7 +101,7 @@ module async_fifo #(
 
     // 满判据：写指针与同步过来的读指针高两位相反、低位相同。
     assign full = (wr_gray_ptr == {~rd_gray_sync1[C_ADDR_WIDTH:C_ADDR_WIDTH - 1],
-                                   rd_gray_sync1[C_ADDR_WIDTH - 2:0]});
+                   rd_gray_sync1[C_ADDR_WIDTH - 2:0]});
     // 空判据：读指针与同步过来的写指针完全相等。
     assign empty = (rd_gray_ptr == wr_gray_sync1);
     // 近满预留 4 个槽位，覆盖读指针跨域同步的两级打拍延迟。

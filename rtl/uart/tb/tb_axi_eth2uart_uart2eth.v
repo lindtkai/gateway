@@ -111,44 +111,44 @@ module tb_axi_eth2uart_uart2eth;
         asy_uart_rx 的 rx_fifo_clk 也接 gmii_clk，避免额外跨时钟域。
     */
     axi_eth2uart #(
-        .C_S_AXI_DATA_WIDTH (32),
-        .C_S_AXI_ADDR_WIDTH (7),
-        .C_SYNC_MODE        (0)
+                   .C_S_AXI_DATA_WIDTH (32),
+    .C_S_AXI_ADDR_WIDTH (7),
+    .C_SYNC_MODE        (0)
     ) dut (
-        .s_axi_aclk       (s_axi_aclk),
-        .s_axi_aresetn    (s_axi_aresetn),
-        .s_axi_awaddr     (s_axi_awaddr),
-        .s_axi_awprot     (s_axi_awprot),
-        .s_axi_awvalid    (s_axi_awvalid),
-        .s_axi_awready    (s_axi_awready),
-        .s_axi_wdata      (s_axi_wdata),
-        .s_axi_wstrb      (s_axi_wstrb),
-        .s_axi_wvalid     (s_axi_wvalid),
-        .s_axi_wready     (s_axi_wready),
-        .s_axi_bresp      (s_axi_bresp),
-        .s_axi_bvalid     (s_axi_bvalid),
-        .s_axi_bready     (s_axi_bready),
-        .s_axi_araddr     (s_axi_araddr),
-        .s_axi_arprot     (s_axi_arprot),
-        .s_axi_arvalid    (s_axi_arvalid),
-        .s_axi_arready    (s_axi_arready),
-        .s_axi_rdata      (s_axi_rdata),
-        .s_axi_rresp      (s_axi_rresp),
-        .s_axi_rvalid     (s_axi_rvalid),
-        .s_axi_rready     (s_axi_rready),
-        .rx_rs232_clk_syc (rx_rs232_clk_syc),
-        .uart_rx          (uart_rx),
-        .uart_tx          (uart_tx),
-        .uart_tx_enable   (uart_tx_enable),
-        .uart_rx_enable   (uart_rx_enable),
-        .uart_tx_clk_syc  (uart_tx_clk_syc),
-        .gmii_clk         (gmii_clk),
-        .gmii_rst_n       (gmii_rst_n),
-        .gmii_rxd         (gmii_rxd),
-        .gmii_rx_dv       (gmii_rx_dv),
-        .gmii_txd         (gmii_txd),
-        .gmii_txd_dv      (gmii_txd_dv),
-        .gmii_txd_er      (gmii_txd_er)
+    .s_axi_aclk       (s_axi_aclk),
+    .s_axi_aresetn    (s_axi_aresetn),
+    .s_axi_awaddr     (s_axi_awaddr),
+    .s_axi_awprot     (s_axi_awprot),
+    .s_axi_awvalid    (s_axi_awvalid),
+    .s_axi_awready    (s_axi_awready),
+    .s_axi_wdata      (s_axi_wdata),
+    .s_axi_wstrb      (s_axi_wstrb),
+    .s_axi_wvalid     (s_axi_wvalid),
+    .s_axi_wready     (s_axi_wready),
+    .s_axi_bresp      (s_axi_bresp),
+    .s_axi_bvalid     (s_axi_bvalid),
+    .s_axi_bready     (s_axi_bready),
+    .s_axi_araddr     (s_axi_araddr),
+    .s_axi_arprot     (s_axi_arprot),
+    .s_axi_arvalid    (s_axi_arvalid),
+    .s_axi_arready    (s_axi_arready),
+    .s_axi_rdata      (s_axi_rdata),
+    .s_axi_rresp      (s_axi_rresp),
+    .s_axi_rvalid     (s_axi_rvalid),
+    .s_axi_rready     (s_axi_rready),
+    .rx_rs232_clk_syc (rx_rs232_clk_syc),
+    .uart_rx          (uart_rx),
+    .uart_tx          (uart_tx),
+    .uart_tx_enable   (uart_tx_enable),
+    .uart_rx_enable   (uart_rx_enable),
+    .uart_tx_clk_syc  (uart_tx_clk_syc),
+    .gmii_clk         (gmii_clk),
+    .gmii_rst_n       (gmii_rst_n),
+    .gmii_rxd         (gmii_rxd),
+    .gmii_rx_dv       (gmii_rx_dv),
+    .gmii_txd         (gmii_txd),
+    .gmii_txd_dv      (gmii_txd_dv),
+    .gmii_txd_er      (gmii_txd_er)
     );
 
     /*
@@ -171,8 +171,7 @@ module tb_axi_eth2uart_uart2eth;
      3) 写响应握手后撤 bready，防止下一笔事务误收上一笔的 bresp；
      4) 所有等待都基于 s_axi_aclk，避免仿真零延时环。
     */
-    task axi_write(input [6:0] addr, input [31:0] data);
-        begin
+    task axi_write(input [6:0] addr, input [31:0] data); begin
             @(posedge s_axi_aclk);
             s_axi_awaddr <= addr;
             s_axi_awvalid <= 1'b1;
@@ -197,8 +196,7 @@ module tb_axi_eth2uart_uart2eth;
      3) 读取 0x70/0x74 可验证 send_byte_cnt 与 receive_byte_cnt 的统计结果，
         寄存器读清零语义由上层软件驱动处理，本台只做回读显示。
     */
-    task axi_read(input [6:0] addr, output [31:0] data);
-        begin
+    task axi_read(input [6:0] addr, output [31:0] data); begin
             @(posedge s_axi_aclk);
             s_axi_araddr <= addr;
             s_axi_arvalid <= 1'b1;
@@ -223,8 +221,7 @@ module tb_axi_eth2uart_uart2eth;
      4) 帧末等待 CLKS_PER_BAUD*12 触发 3.5 字符超时，使帧长 FIFO 提交。
     */
     task uart_send_byte(input [7:0] bdata, input integer clocks_per_baud);
-        integer n;
-        begin
+        integer n; begin
             uart_rx = 1'b0;
             repeat (clocks_per_baud) @(posedge s_axi_aclk);
             for (n = 0; n < 8; n = n + 1) begin
@@ -244,8 +241,7 @@ module tb_axi_eth2uart_uart2eth;
         eth_rx_top 以 gmii_rx_dv 下降沿提交帧长 FIFO；
      3) 帧与帧之间由主任务插入 8 拍 IFG，满足最小帧间隔要求。
     */
-    task eth_send_byte(input [7:0] ebyte);
-        begin
+    task eth_send_byte(input [7:0] ebyte); begin
             @(posedge gmii_clk);
             gmii_rxd <= ebyte;
             gmii_rx_dv <= 1'b1;
@@ -269,8 +265,7 @@ module tb_axi_eth2uart_uart2eth;
     */
     task eth_send_frame(input integer udp_payload);
         integer n;
-        reg [15:0] udp_len;
-        begin
+        reg [15:0] udp_len; begin
             udp_len = udp_payload + 8;
             /*
              前导与定界符：eth_rx_top 在 idle 态只要 gmii_rx_dv=1 即进入
@@ -279,7 +274,7 @@ module tb_axi_eth2uart_uart2eth;
              数据流中，避免线路毛刺被误判为帧起始。
             */
             for (n = 0; n < 7; n = n + 1)
-                eth_send_byte(8'h55);
+            eth_send_byte(8'h55);
             eth_send_byte(8'hd5);
             /*
              目的 MAC 过滤：eth_rx_top 在 ETH_RX_STATE_DATA 态按 gmii_rxd 到达顺序
@@ -309,9 +304,9 @@ module tb_axi_eth2uart_uart2eth;
              同时保证后续升级真实校验和时帧偏移无需修改。
             */
             for (n = 14; n < 34; n = n + 1)
-                eth_send_byte(8'h00);
-            eth_send_byte(8'h45);   /* 字节 14：IPv4 + 5 个字首部 */
-            eth_send_byte(8'h11);   /* 字节 23：协议 UDP=17 */
+            eth_send_byte(8'h00);
+            eth_send_byte(8'h45);  /* 字节 14：IPv4 + 5 个字首部 */
+            eth_send_byte(8'h11);  /* 字节 23：协议 UDP=17 */
             /*
              UDP 长度字段（字节 38/39）是 eth_rx_top 唯一的载荷边界依据：
              udp_leng 在大端序两拍装入，wr_data_en 以
@@ -321,9 +316,9 @@ module tb_axi_eth2uart_uart2eth;
              udp_len = udp_payload + 8 与之严格一致。
             */
             for (n = 34; n < 42; n = n + 1)
-                eth_send_byte(8'h00);
-            eth_send_byte(udp_len[15:8]);   /* 字节 38 */
-            eth_send_byte(udp_len[7:0]);    /* 字节 39 */
+            eth_send_byte(8'h00);
+            eth_send_byte(udp_len[15:8]);  /* 字节 38 */
+            eth_send_byte(udp_len[7:0]);  /* 字节 39 */
             /*
              A1 网关 4 字节头（字节 42..45）：位于 UDP 首部与净荷之间，
              由 eth_rx_top 的 42+4 边界跳过，不写入字节 FIFO；
@@ -331,17 +326,17 @@ module tb_axi_eth2uart_uart2eth;
              在 UART->ETH 方向插入的 4 字节头形成对称的封装/解包口径。
             */
             for (n = 42; n < 46; n = n + 1)
-                eth_send_byte(8'h00);
+            eth_send_byte(8'h00);
             /* 净荷：udp_len - 8 字节，写入帧长 FIFO 对应的字节 FIFO */
             for (n = 0; n < udp_payload; n = n + 1)
-                eth_send_byte(8'hA0 + n[7:0]);
+            eth_send_byte(8'hA0 + n[7:0]);
             /*
              FCS 占位：真实 GMII 帧尾有 4 字节 CRC，但 wr_data_en 的右边界
              由 udp_leng 限定，FCS 天然落在写窗口之外；这里补 4 字节占位
              使帧长与真实以太网帧一致，便于后续做 FCS 校验扩展。
             */
             for (n = 0; n < 4; n = n + 1)
-                eth_send_byte(8'h00);
+            eth_send_byte(8'h00);
             /* 拉低 dv 一拍产生 EOF，再等待 8 拍帧间隔 */
             @(posedge gmii_clk);
             gmii_rx_dv <= 1'b0;
@@ -385,26 +380,25 @@ module tb_axi_eth2uart_uart2eth;
     task print_frame(input integer len);
         reg [47:0] rf_dmac;
         reg [47:0] rf_smac;
-        reg [15:0] rf_etype;
-        begin
+        reg [15:0] rf_etype; begin
             rf_dmac = {frame_mem[8], frame_mem[9], frame_mem[10],
-                       frame_mem[11], frame_mem[12], frame_mem[13]};
+            frame_mem[11], frame_mem[12], frame_mem[13]};
             rf_smac = {frame_mem[14], frame_mem[15], frame_mem[16],
-                       frame_mem[17], frame_mem[18], frame_mem[19]};
+            frame_mem[17], frame_mem[18], frame_mem[19]};
             rf_etype = {frame_mem[20], frame_mem[21]};
             $display("----------------------------------------------");
             $display("[%0t] UART->ETH GMII FRAME len=%0d bytes", $time, len);
             $display("  DMAC = %h  SMAC = %h  ETH_TYPE = %h", rf_dmac, rf_smac, rf_etype);
             $display("  IP  : src=%d.%d.%d.%d dst=%d.%d.%d.%d",
-                    frame_mem[34], frame_mem[35], frame_mem[36], frame_mem[37],
-                    frame_mem[38], frame_mem[39], frame_mem[40], frame_mem[41]);
+                     frame_mem[34], frame_mem[35], frame_mem[36], frame_mem[37],
+            frame_mem[38], frame_mem[39], frame_mem[40], frame_mem[41]);
             $display("  UDP : src_port=%d dst_port=%d len=%d",
-                    (frame_mem[42] << 8) | frame_mem[43],
-                    (frame_mem[44] << 8) | frame_mem[45],
-                    (frame_mem[46] << 8) | frame_mem[47]);
+                     (frame_mem[42] << 8) | frame_mem[43],
+            (frame_mem[44] << 8) | frame_mem[45],
+            (frame_mem[46] << 8) | frame_mem[47]);
             $write("  Payload: ");
             for (fc = 50; fc < len; fc = fc + 1)
-                $write("%h ", frame_mem[fc]);
+            $write("%h ", frame_mem[fc]);
             $display("");
             $display("----------------------------------------------");
         end
@@ -485,12 +479,11 @@ module tb_axi_eth2uart_uart2eth;
         tx_data[2] = 8'h22;
         tx_data[3] = 8'h33;
         tx_data[4] = 8'h44;
-        tx_data[5] = 8'h55;
-        /*
-         第一帧（6 字节 AA 11 22 33 44 55）：验证连续字节在 3.5 字符
-         断帧超时内合并为一帧 UDP 载荷，且 GMII 输出帧长与净荷一致。
-        */
-        begin : blk
+        tx_data[5] = 8'h55; begin : blk
+            /*
+             第一帧（6 字节 AA 11 22 33 44 55）：验证连续字节在 3.5 字符
+             断帧超时内合并为一帧 UDP 载荷，且 GMII 输出帧长与净荷一致。
+            */
             integer k;
             for (k = 0; k < tx_len; k = k + 1) begin
                 uart_send_byte(tx_data[k], CLKS_PER_BAUD);
@@ -506,11 +499,10 @@ module tb_axi_eth2uart_uart2eth;
         tx_len = 3;
         tx_data[0] = 8'h77;
         tx_data[1] = 8'h88;
-        tx_data[2] = 8'h99;
-        begin : blk2
+        tx_data[2] = 8'h99; begin : blk2
             integer k;
             for (k = 0; k < tx_len; k = k + 1)
-                uart_send_byte(tx_data[k], CLKS_PER_BAUD);
+            uart_send_byte(tx_data[k], CLKS_PER_BAUD);
             repeat (CLKS_PER_BAUD * 12) @(posedge s_axi_aclk);
         end
 

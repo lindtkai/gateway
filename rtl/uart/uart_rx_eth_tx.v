@@ -45,50 +45,50 @@ eth_tx_top 在 gmii_clk 读侧按帧长取字节，封装为 UDP/IP 帧并经 eth_tx_ifs
 module uart_rx_eth_tx#(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
     parameter integer C_S_AXI_ADDR_WIDTH = 7
-)
-(
+    )
+    (
     /*
       GMII 发送侧接口：gmii_clk 同时作为 FIFO 读侧时钟；gmii_rst 高有效复位
       包装层并取反送 eth_tx_top 的低有效复位；gmii_txd/dv/er 为标准 GMII 输出。
     */
-    input  wire         uart_485_422_sel ,
-    input  wire         gmii_clk         ,
-    input  wire         gmii_rst         ,
+    input  wire         uart_485_422_sel,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst,
     /*
       封装配置：dst_ip/dst_mac/src_ip/src_mac/udp_src_port_i/udp_dst_port_i
       由软件经 AXI 写入寄存器后提供，帧头字节生成时读取，帧间改写不会撕裂同一帧首部。
     */
-    input  wire  [31:0] dst_ip           ,
-    input  wire  [47:0] dst_mac          ,
-    input  wire  [31:0] src_ip           ,
-    input  wire  [47:0] src_mac          ,
-    input  wire  [15:0] udp_src_port_i   ,
-    input  wire  [15:0] udp_dst_port_i   ,
+    input  wire  [31:0] dst_ip,
+    input  wire  [47:0] dst_mac,
+    input  wire  [31:0] src_ip,
+    input  wire  [47:0] src_mac,
+    input  wire  [15:0] udp_src_port_i,
+    input  wire  [15:0] udp_dst_port_i,
     /*
       UART 接收侧接口：rx_clk_asyc 为采样时钟，rx_clk_syc 为老同步通道兼容保留，
       rx_in 为异步串行输入，rs232_rst_n 低有效复位采样状态机与双口 FIFO。
     */
-    input  wire         rx_clk_syc       ,
-    input  wire         rx_clk_asyc      ,
-    input  wire         rs232_rst_n      ,
-    input  wire         rx_in            ,
-    output wire  [7:0]  gmii_txd         ,
-    output wire         gmii_txd_dv      ,
-    output wire         gmii_txd_er      ,
+    input  wire         rx_clk_syc,
+    input  wire         rx_clk_asyc,
+    input  wire         rs232_rst_n,
+    input  wire         rx_in,
+    output wire  [7:0]  gmii_txd,
+    output wire         gmii_txd_dv,
+    output wire         gmii_txd_er,
     /*
       DEC-44 兼容配置：帧头/帧尾计数与同步异步选择端口在 A1 异步通路中不消费，
       delay_time 为 3.5 字符断帧超时基准，uart_config 由软件按 125M/baud 直写。
     */
     input  wire  [2:0]  rframe_head_count,
-    input  wire  [2:0]  rframe_end_count ,
-    input  wire         asy_asyc_switch  ,
-    input  wire  [31:0] delay_time       ,
-    input  wire  [31:0] uart_config      ,
+    input  wire  [2:0]  rframe_end_count,
+    input  wire         asy_asyc_switch,
+    input  wire  [31:0] delay_time,
+    input  wire  [31:0] uart_config,
     /*
       端口统计：receive_byte_cnt 为 32 位回绕计数，供《寄存器手册》读清零（DEC-20）。
     */
     output wire  [31:0] receive_byte_cnt
-);
+    );
 
     /*
       双口 FIFO 读侧连线：length_fifo_rden 与 data_fifo_rden 由 eth_tx_top
@@ -108,21 +108,21 @@ module uart_rx_eth_tx#(
       同步/异步选择改为上层编译期参数，本核心只解异步字节流。
     */
     asy_uart_rx asy_uart_rx_inst(
-        .uart_485_422_sel (uart_485_422_sel),
-        .sys_clk          (rx_clk_asyc),
-        .rx_fifo_clk      (gmii_clk),
-        .sys_rst_n        (rs232_rst_n),
-        .uart_config      (uart_config),
-        .uart_mode        (32'd0),
-        .uart_rx          (rx_in),
-        .rx_data_rden     (data_fifo_rden),
-        .rx_data_rdata    (data_fifo_data),
-        .rx_data_empty    (data_fifo_empty),
-        .rx_length_rden   (length_fifo_rden),
-        .rx_length_data   (length_fifo_data),
-        .rx_length_empty  (length_fifo_empty),
-        .rx_delay_time    (delay_time),
-        .receive_byte_cnt (receive_byte_cnt)
+                                 .uart_485_422_sel (uart_485_422_sel),
+    .sys_clk          (rx_clk_asyc),
+    .rx_fifo_clk      (gmii_clk),
+    .sys_rst_n        (rs232_rst_n),
+    .uart_config      (uart_config),
+    .uart_mode        (32'd0),
+    .uart_rx          (rx_in),
+    .rx_data_rden     (data_fifo_rden),
+    .rx_data_rdata    (data_fifo_data),
+    .rx_data_empty    (data_fifo_empty),
+    .rx_length_rden   (length_fifo_rden),
+    .rx_length_data   (length_fifo_data),
+    .rx_length_empty  (length_fifo_empty),
+    .rx_delay_time    (delay_time),
+    .receive_byte_cnt (receive_byte_cnt)
     );
 
     /*
@@ -130,22 +130,22 @@ module uart_rx_eth_tx#(
       字节/帧长 FIFO 读使能；用 generate 之外的直接例化保证未选通逻辑不存在。
     */
     eth_tx_top eth_tx_top_inst(
-        .gmii_clk               (gmii_clk),
-        .gmii_rst_n             (!gmii_rst),
-        .dst_ip                 (dst_ip),
-        .dst_mac                (dst_mac),
-        .src_ip                 (src_ip),
-        .src_mac                (src_mac),
-        .udp_src_port_i         (udp_src_port_i),
-        .udp_dst_port_i         (udp_dst_port_i),
-        .rs232_fream_leng_empty (length_fifo_empty),
-        .rs232_fream_leng       (length_fifo_data),
-        .rs232_leng_rd_en       (length_fifo_rden),
-        .rs232_data_rd_en       (data_fifo_rden),
-        .rs232_data_in          (data_fifo_data),
-        .gmii_txd               (gmii_txd),
-        .gmii_txd_dv            (gmii_txd_dv),
-        .gmii_txd_er            (gmii_txd_er)
+                               .gmii_clk               (gmii_clk),
+    .gmii_rst_n             (!gmii_rst),
+    .dst_ip                 (dst_ip),
+    .dst_mac                (dst_mac),
+    .src_ip                 (src_ip),
+    .src_mac                (src_mac),
+    .udp_src_port_i         (udp_src_port_i),
+    .udp_dst_port_i         (udp_dst_port_i),
+    .rs232_fream_leng_empty (length_fifo_empty),
+    .rs232_fream_leng       (length_fifo_data),
+    .rs232_leng_rd_en       (length_fifo_rden),
+    .rs232_data_rd_en       (data_fifo_rden),
+    .rs232_data_in          (data_fifo_data),
+    .gmii_txd               (gmii_txd),
+    .gmii_txd_dv            (gmii_txd_dv),
+    .gmii_txd_er            (gmii_txd_er)
     );
 
 endmodule

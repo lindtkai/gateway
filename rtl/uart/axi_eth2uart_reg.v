@@ -30,76 +30,76 @@ slv_reg22[0]（0x58）选择 RS-485 半双工 / RS-422 全双工；版本寄存器上报 0xA101010
   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
-    /*
-     寄存器窗口与 AXI4-Lite 时序说明（B 方案老源码规范化移植）：
-     1. 本模块是老串口 IP 的 32 个 32bit 寄存器从接口（偏移 0x00~0x7C），
-     地址由 AXI4-Lite 字节地址经 addr_lsb 右移后取 5bit 索引；
-     A1 全局基地址 0x4000_0000 的窗口映射见《寄存器手册》v5.0，
-     本文件保持老 IP 内部偏移不变以确保软件兼容。
-     2. 写通道用 aw_en 保证地址与数据同时有效才响应 awready/wready，
-     写完一拍后给出 bvalid，bready 握手后释放 aw_en；读通道在 arready&arvalid
-     且 rvalid 为 0 时采样地址，组合译码 reg_data_out 后在下一拍输出 rdata。
-     3. 字节选通 s_axi_wstrb 逐字节生效，允许软件只改写 32bit 寄存器中的部分字节；
-     默认 32bit 全写由上层 AXI 主设备保证。
-     4. 复位默认值边界：slv_reg0 写入 A1 版本号 0xA1010101（DEC-21）且读回为只读常量；
-     slv_reg17=1085 对应 115200bps、slv_reg18=512000 对应 4.096ms 帧间隔，
-     使 IP 在软件未下发配置前就能按 A1 默认参数工作（DEC-11/31/32）。
-     5. DEC-44/45 兼容位：slv_reg1[0]（syc_asyc_switch）与 slv_reg21[1:0]（原 422 方向）
-     均保留读写兼容，但不再参与运行期模式切换；RS-422 固定全双工，
-     仅 slv_reg22[0] 选择 RS-485/RS-422 物理模式。
-     6. 计数寄存器 0x70/0x74 直接引用发送/接收核心的 32 位回绕字节计数，
-     由软件读清零（DEC-20）；未定义偏移读回 0，不返回 SLVERR，
-     符合老 IP 行为（A1 顶层未定义地址由 reg_ctrl 统一产生 SLVERR）。
-    */
+/*
+ 寄存器窗口与 AXI4-Lite 时序说明（B 方案老源码规范化移植）：
+ 1. 本模块是老串口 IP 的 32 个 32bit 寄存器从接口（偏移 0x00~0x7C），
+ 地址由 AXI4-Lite 字节地址经 addr_lsb 右移后取 5bit 索引；
+ A1 全局基地址 0x4000_0000 的窗口映射见《寄存器手册》v5.0，
+ 本文件保持老 IP 内部偏移不变以确保软件兼容。
+ 2. 写通道用 aw_en 保证地址与数据同时有效才响应 awready/wready，
+ 写完一拍后给出 bvalid，bready 握手后释放 aw_en；读通道在 arready&arvalid
+ 且 rvalid 为 0 时采样地址，组合译码 reg_data_out 后在下一拍输出 rdata。
+ 3. 字节选通 s_axi_wstrb 逐字节生效，允许软件只改写 32bit 寄存器中的部分字节；
+ 默认 32bit 全写由上层 AXI 主设备保证。
+ 4. 复位默认值边界：slv_reg0 写入 A1 版本号 0xA1010101（DEC-21）且读回为只读常量；
+ slv_reg17=1085 对应 115200bps、slv_reg18=512000 对应 4.096ms 帧间隔，
+ 使 IP 在软件未下发配置前就能按 A1 默认参数工作（DEC-11/31/32）。
+ 5. DEC-44/45 兼容位：slv_reg1[0]（syc_asyc_switch）与 slv_reg21[1:0]（原 422 方向）
+ 均保留读写兼容，但不再参与运行期模式切换；RS-422 固定全双工，
+ 仅 slv_reg22[0] 选择 RS-485/RS-422 物理模式。
+ 6. 计数寄存器 0x70/0x74 直接引用发送/接收核心的 32 位回绕字节计数，
+ 由软件读清零（DEC-20）；未定义偏移读回 0，不返回 SLVERR，
+ 符合老 IP 行为（A1 顶层未定义地址由 reg_ctrl 统一产生 SLVERR）。
+*/
 module axi_eth2uart_reg #(
-        parameter integer C_S_AXI_DATA_WIDTH = 32,
-        // width of s_axi address bus
-        parameter integer C_S_AXI_ADDR_WIDTH = 7
+    parameter integer C_S_AXI_DATA_WIDTH = 32,
+    // width of s_axi address bus
+    parameter integer C_S_AXI_ADDR_WIDTH = 7
     )(
-        input  wire                                     s_axi_aclk          ,
-        input  wire                                     s_axi_aresetn       ,
-        input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_awaddr        ,
-        input  wire  [2:0]                              s_axi_awprot        ,
-        input  wire                                     s_axi_awvalid       ,
-        output wire                                     s_axi_awready       ,
-        input  wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_wdata         ,
-        input  wire  [(C_S_AXI_DATA_WIDTH / 8) - 1 : 0] s_axi_wstrb         ,
-        input  wire                                     s_axi_wvalid        ,
-        output wire                                     s_axi_wready        ,
-        output wire  [1:0]                              s_axi_bresp         ,
-        output wire                                     s_axi_bvalid        ,
-        input  wire                                     s_axi_bready        ,
-        input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_araddr        ,
-        input  wire  [2:0]                              s_axi_arprot        ,
-        input  wire                                     s_axi_arvalid       ,
-        output wire                                     s_axi_arready       ,
-        output wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_rdata         ,
-        output wire  [1:0]                              s_axi_rresp         ,
+    input  wire                                     s_axi_aclk,
+    input  wire                                     s_axi_aresetn,
+    input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_awaddr,
+    input  wire  [2:0]                              s_axi_awprot,
+    input  wire                                     s_axi_awvalid,
+    output wire                                     s_axi_awready,
+    input  wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_wdata,
+    input  wire  [(C_S_AXI_DATA_WIDTH / 8) - 1 : 0] s_axi_wstrb,
+    input  wire                                     s_axi_wvalid,
+    output wire                                     s_axi_wready,
+    output wire  [1:0]                              s_axi_bresp,
+    output wire                                     s_axi_bvalid,
+    input  wire                                     s_axi_bready,
+    input  wire  [C_S_AXI_ADDR_WIDTH - 1 : 0]       s_axi_araddr,
+    input  wire  [2:0]                              s_axi_arprot,
+    input  wire                                     s_axi_arvalid,
+    output wire                                     s_axi_arready,
+    output wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_rdata,
+    output wire  [1:0]                              s_axi_rresp,
     /*
      读数据有效指示由 axi_rvalid 寄存驱动，读地址握手后的下一拍才拉高，
      与组合译码 reg_data_out 的寄存器输出时序对齐；
      未定义地址返回 0，A1 顶层 reg_ctrl 对全局未定义地址另行返回 SLVERR。
     */
-        output wire                                     s_axi_rvalid        ,
-        input  wire                                     s_axi_rready        ,
-        output wire syc_asyc_switch,  // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
-        output wire  [2:0]                              tx_frame_start_count,
-        output wire  [2:0]                              tx_frame_end_count  ,
-        output wire  [2:0]                              rx_frame_start_count,
-        output wire  [2:0]                              rx_frame_end_count  ,
-        output wire  [31:0]                             src_ip              ,
-        output wire  [47:0]                             src_mac             ,
-        output wire  [31:0]                             dst_ip              ,
-        output wire  [47:0]                             dst_mac             ,
-        output wire  [15:0]                             src_port            ,
-        output wire  [15:0]                             dst_port            ,
-        output wire  [31:0]                             uart_config         ,
-        output wire  [31:0]                             delay_time          ,
-        output wire  [31:0]                             syc_clk_cnt         ,
-        output wire uart_485_422_sel,  //0x58 bit0: 1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+    output wire                                     s_axi_rvalid,
+    input  wire                                     s_axi_rready,
+    output wire syc_asyc_switch,  // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
+    output wire  [2:0]                              tx_frame_start_count,
+    output wire  [2:0]                              tx_frame_end_count,
+    output wire  [2:0]                              rx_frame_start_count,
+    output wire  [2:0]                              rx_frame_end_count,
+    output wire  [31:0]                             src_ip,
+    output wire  [47:0]                             src_mac,
+    output wire  [31:0]                             dst_ip,
+    output wire  [47:0]                             dst_mac,
+    output wire  [15:0]                             src_port,
+    output wire  [15:0]                             dst_port,
+    output wire  [31:0]                             uart_config,
+    output wire  [31:0]                             delay_time,
+    output wire  [31:0]                             syc_clk_cnt,
+    output wire uart_485_422_sel,  //0x58 bit0: 1=RS-485 半双工  0=RS-422 全双工（DEC-45）
 
-        input  wire  [31:0]                             send_byte_cnt       ,
-        input  wire  [31:0]                             receive_byte_cnt
+    input  wire  [31:0]                             send_byte_cnt,
+    input  wire  [31:0]                             receive_byte_cnt
 
     );
 
@@ -157,36 +157,36 @@ module axi_eth2uart_reg #(
      0x44~0x50 为波特率分频与帧间隔，0x54 为废止方向位兼容，0x58 为 485/422 模式选择，
      0x70/0x74 为端口字节计数。
     */
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg0;     // 0x00 版本号只读 0xA1010101（DEC-21）
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg1;     // 0x04 老同步/异步兼容位，不参与异步通路（DEC-44）
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg2;     // 0x08 帧头计数配置
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg3;     // 0x0C 帧尾计数配置
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg4;     // 0x10 保留帧头/识别参数
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg5;     // 0x14 保留长度参数
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg6;     // 0x18 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg7;     // 0x1C 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg8;     // 0x20 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg9;     // 0x24 dst_mac[31:0]
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg10;    // 0x28 dst_mac[47:32]
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg11;    // 0x2C dst_ip
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg12;    // 0x30 dst_udp_port
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg13;    // 0x34 src_mac[47:32]
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg14;    // 0x38 src_mac[31:0]
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg15;    // 0x3C src_ip
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg16;    // 0x40 src_udp_port
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg17;    // 0x44 uart_config 波特率/帧格式，默认 1085
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg18;    // 0x48 delay_time 帧间隔，默认 512000（4.096ms@125M）
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg19;    // 0x4C 第二路分频默认 1085
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg20;    // 0x50 保留帧间隔参数
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg21;    // 0x54 原 422 方向位，保留读写兼容但已废止（DEC-45）
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg22;    // 0x58 bit0=uart_485_422_sel（1=485 半双工，0=422 全双工）
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg23;    // 0x5C 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg24;    // 0x60 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg25;    // 0x64 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg26;    // 0x68 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg27;    // 0x6C 保留
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg28;    // 0x70 send_byte_cnt 只读字节统计
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg29;    // 0x74 receive_byte_cnt 只读字节统计
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg0;   // 0x00 版本号只读 0xA1010101（DEC-21）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg1;   // 0x04 老同步/异步兼容位，不参与异步通路（DEC-44）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg2;   // 0x08 帧头计数配置
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg3;   // 0x0C 帧尾计数配置
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg4;   // 0x10 保留帧头/识别参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg5;   // 0x14 保留长度参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg6;   // 0x18 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg7;   // 0x1C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg8;   // 0x20 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg9;   // 0x24 dst_mac[31:0]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg10;  // 0x28 dst_mac[47:32]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg11;  // 0x2C dst_ip
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg12;  // 0x30 dst_udp_port
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg13;  // 0x34 src_mac[47:32]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg14;  // 0x38 src_mac[31:0]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg15;  // 0x3C src_ip
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg16;  // 0x40 src_udp_port
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg17;  // 0x44 uart_config 波特率/帧格式，默认 1085
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg18;  // 0x48 delay_time 帧间隔，默认 512000（4.096ms@125M）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg19;  // 0x4C 第二路分频默认 1085
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg20;  // 0x50 保留帧间隔参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg21;  // 0x54 原 422 方向位，保留读写兼容但已废止（DEC-45）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg22;  // 0x58 bit0=uart_485_422_sel（1=485 半双工，0=422 全双工）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg23;  // 0x5C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg24;  // 0x60 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg25;  // 0x64 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg26;  // 0x68 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg27;  // 0x6C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg28;  // 0x70 send_byte_cnt 只读字节统计
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg29;  // 0x74 receive_byte_cnt 只读字节统计
     wire                            slv_reg_rden;
     wire                            slv_reg_wren;
     reg  [C_S_AXI_DATA_WIDTH - 1:0] reg_data_out;
@@ -224,12 +224,12 @@ module axi_eth2uart_reg #(
     de-asserted when reset is low.
     */
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_awready <= 1'b0;
             aw_en <= 1'b1;
         end else begin
-            if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
+            if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
                 /*
                 slave is ready to accept write address when
                 there is a valid write address and write data
@@ -239,8 +239,8 @@ module axi_eth2uart_reg #(
                 axi_awready <= 1'b1;
                 aw_en <= 1'b0;
             end else if (s_axi_bready && axi_bvalid) begin
-                    aw_en <= 1'b1;
-                    axi_awready <= 1'b0;
+                aw_en <= 1'b1;
+                axi_awready <= 1'b0;
             end else begin
                 axi_awready <= 1'b0;
             end
@@ -253,11 +253,11 @@ module axi_eth2uart_reg #(
     s_axi_awvalid and s_axi_wvalid are valid.
     */
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_awaddr <= 0;
         end else begin
-            if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
+            if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
                 // write address latching
                 axi_awaddr <= s_axi_awaddr;
             end
@@ -271,11 +271,11 @@ module axi_eth2uart_reg #(
     de-asserted when reset is low.
     */
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_wready <= 1'b0;
         end else begin
-            if (~axi_wready && s_axi_wvalid && s_axi_awvalid && aw_en) begin
+            if (~axi_wready && s_axi_wvalid && s_axi_awvalid && aw_en) begin
                 /*
                 slave is ready to accept write data when
                 there is a valid write address and write data
@@ -304,13 +304,13 @@ module axi_eth2uart_reg #(
     */
     assign slv_reg_wren = axi_wready && s_axi_wvalid && axi_awready && s_axi_awvalid;
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0)begin
-    /*
-     寄存器复位与写入：复位值全部为 A1 默认参数，使软件可在只写必要寄存器后
-     即建立通信；写通道按字节选通逐字节覆盖，保持与 Xilinx AXI 模板一致的字节粒度。
-    */
-            slv_reg0 <= 32'hA1010101;   // A1 版本号（DEC-21），软件只读识别网关设计版本
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
+            /*
+             寄存器复位与写入：复位值全部为 A1 默认参数，使软件可在只写必要寄存器后
+             即建立通信；写通道按字节选通逐字节覆盖，保持与 Xilinx AXI 模板一致的字节粒度。
+            */
+            slv_reg0 <= 32'hA1010101;  // A1 版本号（DEC-21），软件只读识别网关设计版本
             slv_reg1 <= 32'd0;
             slv_reg2 <= 32'd4;
             slv_reg3 <= 32'd1;  //sync tx head num
@@ -322,16 +322,16 @@ module axi_eth2uart_reg #(
             slv_reg9 <= 32'h33445566;  //dst mac[47:32]
             slv_reg10 <= 32'h00001122;  //dst mac[31:0]
             slv_reg11 <= 32'h10101010;  //dst ip[31:0]
-            slv_reg12 <= 32'd1;   //dst udp port
+            slv_reg12 <= 32'd1;  //dst udp port
             slv_reg13 <= 32'h03040506;  //src mac[47:32]
             slv_reg14 <= 32'h00000102;  //src mac[31:0]
             slv_reg15 <= 32'h10101020;  //src ip[31:0]
-            slv_reg16 <= 32'd2;   //src udp port
-            slv_reg17 <= 32'd1085;   // 异步串口波特率分频默认值 125M/115200=1085（DEC-11/31）
-            slv_reg18 <= 32'd512000;   // 发送帧间隔默认值 4.096ms @125M（DEC-32）
-            slv_reg19 <= 32'd1085;   // 异步串口另一路分频默认值 125M/115200=1085
+            slv_reg16 <= 32'd2;  //src udp port
+            slv_reg17 <= 32'd1085;  // 异步串口波特率分频默认值 125M/115200=1085（DEC-11/31）
+            slv_reg18 <= 32'd512000;  // 发送帧间隔默认值 4.096ms @125M（DEC-32）
+            slv_reg19 <= 32'd1085;  // 异步串口另一路分频默认值 125M/115200=1085
             slv_reg20 <= 32'd100000;
-            slv_reg21 <= 32'd0;   // 保留老偏移 0x54 读写兼容，原 422 方向位已废止（DEC-45）
+            slv_reg21 <= 32'd0;  // 保留老偏移 0x54 读写兼容，原 422 方向位已废止（DEC-45）
             slv_reg22 <= 0;
             slv_reg23 <= 0;
             slv_reg24 <= 0;
@@ -339,358 +339,358 @@ module axi_eth2uart_reg #(
             slv_reg26 <= 0;
             slv_reg27 <= 0;
         end else begin
-        if (slv_reg_wren) begin
-            case (axi_awaddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
-                5'h00:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
+            if (slv_reg_wren) begin
+                case (axi_awaddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
+                    5'h00:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
                     if (s_axi_wstrb[byte_index] == 1) begin
-    /*
-                       respective byte enables are asserted as per write strobes
-                       slave register 0
-    */
-                    slv_reg0[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                        /*
+                                           respective byte enables are asserted as per write strobes
+                                           slave register 0
+                        */
+                        slv_reg0[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
                     end
-                5'h01:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
+                    5'h01:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
                     if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 1
+                        */
+                        slv_reg1[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h02:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 2
+                        */
+                        slv_reg2[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h03:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 3
+                        */
+                        slv_reg3[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h04:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 4
+                        */
+                        slv_reg4[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h05:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 5
+                        */
+                        slv_reg5[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h06:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 6
+                        */
+                        slv_reg6[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h07:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 7
+                        */
+                        slv_reg7[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h08:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 8
+                        */
+                        slv_reg8[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h09:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 9
+                        */
+                        slv_reg9[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0a:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 10
+                        */
+                        slv_reg10[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0b:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 11
+                        */
+                        slv_reg11[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0c:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 12
+                        */
+                        slv_reg12[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0d:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 13
+                        */
+                        slv_reg13[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0e:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 14
+                        */
+                        slv_reg14[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h0f:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 15
+                        */
+                        slv_reg15[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h10:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 16
+                        */
+                        slv_reg16[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h11:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 17
+                        */
+                        slv_reg17[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h12:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 18
+                        */
+                        slv_reg18[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h13:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 19
+                        */
+                        slv_reg19[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h14:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 20
+                        */
+                        slv_reg20[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h15:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 21
+                        */
+                        slv_reg21[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h16:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 22
+                        */
+                        slv_reg22[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h17:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 23
+                        */
+                        slv_reg23[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h18:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 24
+                        */
+                        slv_reg24[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h19:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 25
+                        */
+                        slv_reg25[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h1a:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 26
+                        */
+                        slv_reg26[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h1b:
+                    for (byte_index = 0;
+                         byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
+                    byte_index = byte_index + 1)
+                    if (s_axi_wstrb[byte_index] == 1) begin
+                        /*
+                        respective byte enables are asserted as per write strobes
+                        slave register 27
+                        */
+                        slv_reg27[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    end
+                    5'h1c:
                     /*
                     respective byte enables are asserted as per write strobes
-                    slave register 1
+                    slave register 28
                     */
-                    slv_reg1[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h02:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
+                    slv_reg28[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
+                    5'h1d:
                     /*
                     respective byte enables are asserted as per write strobes
-                    slave register 2
+                    slave register 29
                     */
-                    slv_reg2[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h03:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 3
+                    slv_reg29[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
                     */
-                    slv_reg3[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h04:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 4
-                    */
-                    slv_reg4[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h05:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 5
-                    */
-                    slv_reg5[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h06:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 6
-                    */
-                    slv_reg6[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h07:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 7
-                    */
-                    slv_reg7[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h08:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 8
-                    */
-                    slv_reg8[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h09:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 9
-                    */
-                    slv_reg9[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0a:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 10
-                    */
-                    slv_reg10[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0b:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 11
-                    */
-                    slv_reg11[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0c:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 12
-                    */
-                    slv_reg12[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0d:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 13
-                    */
-                    slv_reg13[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0e:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 14
-                    */
-                    slv_reg14[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h0f:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 15
-                    */
-                    slv_reg15[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h10:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 16
-                    */
-                    slv_reg16[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h11:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 17
-                    */
-                    slv_reg17[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h12:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 18
-                    */
-                    slv_reg18[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h13:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 19
-                    */
-                    slv_reg19[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h14:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 20
-                    */
-                    slv_reg20[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h15:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 21
-                    */
-                    slv_reg21[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h16:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 22
-                    */
-                    slv_reg22[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h17:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 23
-                    */
-                    slv_reg23[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h18:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 24
-                    */
-                    slv_reg24[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h19:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 25
-                    */
-                    slv_reg25[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h1a:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 26
-                    */
-                    slv_reg26[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                5'h1b:
-                for (byte_index = 0;
-                 byte_index <= (C_S_AXI_DATA_WIDTH / 8) - 1;
-                 byte_index = byte_index + 1)
-                    if (s_axi_wstrb[byte_index] == 1) begin
-                    /*
-                    respective byte enables are asserted as per write strobes
-                    slave register 27
-                    */
-                    slv_reg27[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    end
-                 5'h1c:
-                       /*
-                       respective byte enables are asserted as per write strobes
-                       slave register 28
-                       */
-                       slv_reg28[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                 5'h1d:
-                       /*
-                       respective byte enables are asserted as per write strobes
-                       slave register 29
-                       */
-                       slv_reg29[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-    */
-                default : begin
-                            slv_reg0 <= slv_reg0;
-                            slv_reg1 <= slv_reg1;
-                            slv_reg2 <= slv_reg2;
-                            slv_reg3 <= slv_reg3;
-                            slv_reg4 <= slv_reg4;
-                            slv_reg5 <= slv_reg5;
-                            slv_reg6 <= slv_reg6;
-                            slv_reg7 <= slv_reg7;
-                            slv_reg8 <= slv_reg8;
-                            slv_reg9 <= slv_reg9;
-                            slv_reg10 <= slv_reg10;
-                            slv_reg11 <= slv_reg11;
-                            slv_reg12 <= slv_reg12;
-                            slv_reg13 <= slv_reg13;
-                            slv_reg14 <= slv_reg14;
-                            slv_reg15 <= slv_reg15;
-                            slv_reg16 <= slv_reg16;
-                            slv_reg17 <= slv_reg17;
-                            slv_reg18 <= slv_reg18;
-                            slv_reg19 <= slv_reg19;
-                            slv_reg20 <= slv_reg20;
-                            slv_reg21 <= slv_reg21;
-                            slv_reg22 <= slv_reg22;
-                            slv_reg23 <= slv_reg23;
-                            slv_reg24 <= slv_reg24;
-                            slv_reg25 <= slv_reg25;
-                            slv_reg26 <= slv_reg26;
-                            slv_reg27 <= slv_reg27;
+                    default: begin
+                        slv_reg0 <= slv_reg0;
+                        slv_reg1 <= slv_reg1;
+                        slv_reg2 <= slv_reg2;
+                        slv_reg3 <= slv_reg3;
+                        slv_reg4 <= slv_reg4;
+                        slv_reg5 <= slv_reg5;
+                        slv_reg6 <= slv_reg6;
+                        slv_reg7 <= slv_reg7;
+                        slv_reg8 <= slv_reg8;
+                        slv_reg9 <= slv_reg9;
+                        slv_reg10 <= slv_reg10;
+                        slv_reg11 <= slv_reg11;
+                        slv_reg12 <= slv_reg12;
+                        slv_reg13 <= slv_reg13;
+                        slv_reg14 <= slv_reg14;
+                        slv_reg15 <= slv_reg15;
+                        slv_reg16 <= slv_reg16;
+                        slv_reg17 <= slv_reg17;
+                        slv_reg18 <= slv_reg18;
+                        slv_reg19 <= slv_reg19;
+                        slv_reg20 <= slv_reg20;
+                        slv_reg21 <= slv_reg21;
+                        slv_reg22 <= slv_reg22;
+                        slv_reg23 <= slv_reg23;
+                        slv_reg24 <= slv_reg24;
+                        slv_reg25 <= slv_reg25;
+                        slv_reg26 <= slv_reg26;
+                        slv_reg27 <= slv_reg27;
                     end
                 endcase
             end
@@ -705,19 +705,19 @@ module axi_eth2uart_reg #(
     write transaction.
     */
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_bvalid <= 0;
             axi_bresp <= 2'b0;
         end else begin
-            if (axi_awready && s_axi_awvalid && ~axi_bvalid && axi_wready && s_axi_wvalid) begin
+            if (axi_awready && s_axi_awvalid && ~axi_bvalid && axi_wready && s_axi_wvalid) begin
                 // indicates a valid write response is available
                 axi_bvalid <= 1'b1;
-                axi_bresp <= 2'b0;   // 'okay' response
-            end   // work error responses in future
-            else begin
-                if (s_axi_bready && axi_bvalid) begin
-                //check if bready is asserted while bvalid is high)
+                axi_bresp <= 2'b0;  // 'okay' response
+            // work error responses in future
+            end else begin
+                if (s_axi_bready && axi_bvalid) begin
+                    //check if bready is asserted while bvalid is high)
                     axi_bvalid <= 1'b0;
                 end
             end
@@ -733,12 +733,12 @@ module axi_eth2uart_reg #(
     asserted. axi_araddr is reset to zero on reset assertion.
     */
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_arready <= 1'b0;
             axi_araddr <= 32'b0;
         end else begin
-            if (~axi_arready && s_axi_arvalid) begin
+            if (~axi_arready && s_axi_arvalid) begin
                 // indicates that the slave has acceped the valid read address
                 axi_arready <= 1'b1;
                 // read address latching
@@ -759,15 +759,15 @@ module axi_eth2uart_reg #(
     is deasserted on reset (active low). axi_rresp and axi_rdata are
     cleared to zero on reset (active low).
     */
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_rvalid <= 0;
             axi_rresp <= 0;
         end else begin
-            if (axi_arready && s_axi_arvalid && ~axi_rvalid) begin
+            if (axi_arready && s_axi_arvalid && ~axi_rvalid) begin
                 // valid read data is available at the read data bus
                 axi_rvalid <= 1'b1;
-                axi_rresp <= 2'b0;   // 'okay' response
+                axi_rresp <= 2'b0;  // 'okay' response
             end else if (axi_rvalid && s_axi_rready) begin
                 // read data is accepted by the master
                 axi_rvalid <= 1'b0;
@@ -786,8 +786,8 @@ module axi_eth2uart_reg #(
     */
     assign slv_reg_rden = axi_arready & s_axi_arvalid & ~axi_rvalid;
     always @(*) begin
-            // address decoding for reading registers
-            case (axi_araddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
+        // address decoding for reading registers
+        case (axi_araddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
             5'h00 : reg_data_out = 32'hA1010101;  // DEC-21：A1 版本号只读，与复位值一致
             5'h01 : reg_data_out = slv_reg1;
             5'h02 : reg_data_out = slv_reg2;
@@ -818,20 +818,20 @@ module axi_eth2uart_reg #(
             5'h1b : reg_data_out = slv_reg27;
             5'h1c : reg_data_out = send_byte_cnt;
             5'h1d : reg_data_out = receive_byte_cnt;
-            default : reg_data_out = 0;
+            default: reg_data_out = 0;
         endcase
     end
 
-    always @(posedge s_axi_aclk) begin
-        if (s_axi_aresetn == 1'b0) begin
+    always @(posedge s_axi_aclk) begin
+        if (s_axi_aresetn == 1'b0) begin
             axi_rdata <= 0;
         end else begin
             /*
             when there is a valid read address (s_axi_arvalid) with
             acceptance of read address by the slave (axi_arready),
             */
-            if (slv_reg_rden) begin
-                axi_rdata <= reg_data_out;   // register read data
+            if (slv_reg_rden) begin
+                axi_rdata <= reg_data_out;  // register read data
             end
         end
     end
@@ -841,22 +841,22 @@ module axi_eth2uart_reg #(
     由各模块在协议空闲态采样；DEC-44/45 后 syc_asyc_switch 与 slv_reg21[1:0]
     均只保留读写兼容位，不参与运行期模式切换
     */
-assign syc_asyc_switch = slv_reg1[0];   // 保留老寄存器位兼容软件；DEC-44 起由 C_SYNC_MODE 编译期决定，此位不参与运行期切换
-assign syc_clk_cnt = slv_reg2;
+    assign syc_asyc_switch = slv_reg1[0];  // 保留老寄存器位兼容软件；DEC-44 起由 C_SYNC_MODE 编译期决定，此位不参与运行期切换
+    assign syc_clk_cnt = slv_reg2;
 
-assign tx_frame_start_count = slv_reg3[2:0];
-assign tx_frame_end_count   = slv_reg4[2:0];
-assign rx_frame_start_count = slv_reg7[2:0];
-assign rx_frame_end_count   = slv_reg8[2:0];
-assign dst_mac              = {slv_reg10[15:0], slv_reg9};
-assign dst_ip               = slv_reg11;
-assign dst_port             = slv_reg12;
-assign src_mac              = {slv_reg14[15:0], slv_reg13};
-assign src_ip               = slv_reg15;
-assign src_port             = slv_reg16;
-assign uart_config          = slv_reg17;
-assign delay_time           = slv_reg18;
+    assign tx_frame_start_count = slv_reg3[2:0];
+    assign tx_frame_end_count   = slv_reg4[2:0];
+    assign rx_frame_start_count = slv_reg7[2:0];
+    assign rx_frame_end_count   = slv_reg8[2:0];
+    assign dst_mac              = {slv_reg10[15:0], slv_reg9};
+    assign dst_ip               = slv_reg11;
+    assign dst_port             = slv_reg12;
+    assign src_mac              = {slv_reg14[15:0], slv_reg13};
+    assign src_ip               = slv_reg15;
+    assign src_port             = slv_reg16;
+    assign uart_config          = slv_reg17;
+    assign delay_time           = slv_reg18;
     // slv_reg21[1:0] 原 RS-422 方向选择已废止（DEC-45）：422 固定全双工，寄存器保留读写兼容
-assign uart_485_422_sel = slv_reg22[0];   //0x58 1=RS-485 半双工  0=RS-422 全双工
+    assign uart_485_422_sel = slv_reg22[0];  //0x58 1=RS-485 半双工  0=RS-422 全双工
 
 endmodule

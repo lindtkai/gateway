@@ -44,8 +44,8 @@ module udp_chksum_gen(
     clock & reset signals
     -----------------------------------------------------------------------------------
     */
-    input  wire         gmii_clk       ,
-    input  wire         gmii_rst_n     ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
     //-----------------------------------------------------------------------------------
     /*
      UDP 校验和累加接口：udp_init_i 清零累加器，udp_data_en_i 逐拍锁存
@@ -53,29 +53,29 @@ module udp_chksum_gen(
      使组合结果在回填 UDP 校验和字段时稳定可用（DEC-42 GMII 单通路）。
     */
     input  wire         udp_chksum_en_i,  // 校验和计算总使能
-    input  wire  [15:0] udp_data_i     ,  // 参与累加的 16bit 数据字（伪首部/UDP 头/净荷）
-    input  wire         udp_data_en_i  ,  // 当前拍 udp_data_i 有效，推进一次累加
-    input  wire         udp_init_i     ,  // 累加器清零，在帧首拍置位
+    input  wire  [15:0] udp_data_i,       // 参与累加的 16bit 数据字（伪首部/UDP 头/净荷）
+    input  wire         udp_data_en_i,    // 当前拍 udp_data_i 有效，推进一次累加
+    input  wire         udp_init_i,       // 累加器清零，在帧首拍置位
     input  wire         udp_chksum_rd_i,  // 校验和读取请求，回填 UDP 头 48/49 字节
     output wire  [15:0] udp_chksum_o      // 16bit 反码和取反后的 UDP 校验和
-);
+    );
 
-reg  [31:0] udp_chksum_reg1;
-wire [16:0] udp_chksum_reg2;   //第一次折叠(保留进位)
-wire [15:0] udp_chksum_reg3;   //第二次折叠: 进位回加, 标准反码求和
+    reg  [31:0] udp_chksum_reg1;
+    wire [16:0] udp_chksum_reg2;  //第一次折叠(保留进位)
+    wire [15:0] udp_chksum_reg3;  //第二次折叠: 进位回加, 标准反码求和
 
-always @(posedge gmii_clk)begin
-    if (!gmii_rst_n)
-    udp_chksum_reg1 <= 32'h0;
-    else if (udp_init_i == 1'b1 || udp_chksum_rd_i)
-    udp_chksum_reg1 <= 32'h0;
-    else if (udp_data_en_i == 1'b1 && udp_chksum_en_i == 1'b1)
-    udp_chksum_reg1 <= udp_chksum_reg1 + udp_data_i;
+    always @(posedge gmii_clk) begin
+        if (!gmii_rst_n)
+            udp_chksum_reg1 <= 32'h0;
+        else if (udp_init_i == 1'b1 || udp_chksum_rd_i)
+            udp_chksum_reg1 <= 32'h0;
+        else if (udp_data_en_i == 1'b1 && udp_chksum_en_i == 1'b1)
+            udp_chksum_reg1 <= udp_chksum_reg1 + udp_data_i;
     end
 
     //16bit 反码求和: 高16位与低16位相加后, 必须把产生的进位回加到低16位
-assign udp_chksum_reg2 = udp_chksum_reg1[31:16] + udp_chksum_reg1[15:0];
-assign udp_chksum_reg3 = udp_chksum_reg2[16] + udp_chksum_reg2[15:0];
-assign udp_chksum_o    = udp_chksum_en_i ? ~udp_chksum_reg3 : 16'h0;
+    assign udp_chksum_reg2 = udp_chksum_reg1[31:16] + udp_chksum_reg1[15:0];
+    assign udp_chksum_reg3 = udp_chksum_reg2[16] + udp_chksum_reg2[15:0];
+    assign udp_chksum_o    = udp_chksum_en_i ? ~udp_chksum_reg3 : 16'h0;
 
 endmodule
