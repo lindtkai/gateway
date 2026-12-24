@@ -1,5 +1,5 @@
 //=============================================================================
-// 文件名    : DWC_eqos_crc.v
+// 文件名    : dwc_eqos_crc.v
 // 文件说明  : A1 网关串口 IP 移植文件，老源码 C:/Users/lindt/Desktop/uart/ip/src/defaultlib/DWC_eqos_crc.v
 //             规范化逐份移植（DEC-43/44），模块名、端口名与功能逻辑保持不变
 // 功能      : 以太网 CRC32 校验计算单元（老串口 IP 内部 GMII 路径）
@@ -13,6 +13,7 @@
 // v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
 //                               声明、逐段注释、清除调试属性、GB2312 编码；
 //                               功能与接口未作改动，后续 A1 适配在此文件上进行
+// v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功能与接口不变
 //=============================================================================
 
 // 规范化说明：
@@ -48,7 +49,7 @@
 //--------------------------------------------------------------------------
 //--  The entire notice above must be reproduced on all authorized copies.
 // MODULE:
-// CRC Generator/Checker (DWC_eqos_crc.v)
+// CRC Generator/Checker (dwc_eqos_crc.v)
 //
 // DESCRIPTION:
 // This module generates a 32 bit CRC for the 8-bit data and also indicates
@@ -56,7 +57,7 @@
 //--------------------------------------------------------------------------
 //`include "../DWC_ether_qos_params.v"
 //`include "../DWC_ether_qos_cc_constants.v"
-module DWC_eqos_crc (  // 模块边界，接口与老源码保持一致
+module dwc_eqos_crc (  // 模块边界，接口与老源码保持一致
 					 clk_crc_i,  // 校验计算，保证链路数据完整性
                      rst_clk_crc_n,  // 低有效复位，保证上电进入确定状态
                      data,  // 逻辑实现，行为与老源码等价
