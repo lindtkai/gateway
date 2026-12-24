@@ -39,7 +39,7 @@
       
     );
 
-    parameter   [30:0]  INITIAL_SETUP   = 32'd5208;  // 参数常量，集中定义便于例化覆盖
+    parameter   [30:0]  INITIAL_SETUP   = 32'd1085;  // 125M 统一时钟下 115200bps 默认分频 1085（DEC-11/31）
     localparam  [3:0]   TX_DATA_READ    = 4'h0;  // 参数常量，集中定义便于例化覆盖
     localparam  [3:0]   TX_BIT_START    = 4'h1;  // 参数常量，集中定义便于例化覆盖
     localparam  [3:0]   TX_BIT_ZERO     = 4'h2;  // 参数常量，集中定义便于例化覆盖
@@ -124,17 +124,23 @@
     
     //---------------------------------------------------------------
     //tx send fifo
-    tx_fifo tx_fifo_inst(  // 缓存状态位，用于整帧背压与丢包判定
-        .srst               (!sys_rst_n             ),//fifo_rst|tx_fifo_rst
-        .clk                (sys_clk                ),  // 端口映射，按老源码实例连接关系保留
-        .wr_en              (tx_wren                ),  // 端口映射，按老源码实例连接关系保留
-        .din                (tx_wrda                ),  // 端口映射，按老源码实例连接关系保留
-        .rd_en              (tx_rden                ),  // 端口映射，按老源码实例连接关系保留
-        .dout               (tx_rdata               ),  // 端口映射，按老源码实例连接关系保留
-        .full               (tx_full                ),  // 端口映射，按老源码实例连接关系保留
-        .empty              (tx_empty               )  // 端口映射，按老源码实例连接关系保留
-       // .data_count         (tx_wr_data_count       )
-  );
+    // A1 2048B 发送缓存（DEC-13）：以 rtl/common/sync_fifo 替代老源码 Xilinx tx_fifo，
+    // 单时钟域 125M 工作，保持 wr_en/rd_en/din/dout/full/empty 语义不变。
+    sync_fifo #(  // 8bit x 2048 发送缓存
+        .C_DATA_WIDTH (8),  // 串口字节流宽度
+        .C_ADDR_WIDTH (11)  // 11 位地址对应 2048B 深度
+    ) tx_fifo_inst (  // 缓存状态位，用于整帧背压与丢包判定
+        .clk                (sys_clk                ),  // 统一 125M 时钟
+        .rst_n              (sys_rst_n              ),  // 低有效复位
+        .wr_en              (tx_wren                ),  // 上层写入使能
+        .wr_data            (tx_wrda                ),  // 写入字节
+        .rd_en              (tx_rden                ),  // 发送状态机读取使能
+        .rd_data            (tx_rdata               ),  // 读出字节
+        .full               (tx_full                ),  // 满标志用于整帧丢弃判定
+        .empty              (tx_empty               ),  // 空标志用于启动发送判定
+        .almost_full        (                        ),  // 近满标志留空
+        .data_count         (                        )   // 占用深度留空
+    );
   
     always@(posedge sys_clk or negedge sys_rst_n) begin  // 时序/组合块，保持老源码触发条件与行为
         if(!sys_rst_n) begin  // 条件判决，维持老源码时序边界

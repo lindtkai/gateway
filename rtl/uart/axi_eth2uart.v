@@ -27,7 +27,8 @@
     (  // 逻辑实现，行为与老源码等价
         parameter integer C_S_AXI_DATA_WIDTH    = 32,  // 参数常量，集中定义便于例化覆盖
         parameter integer C_S_AXI_ADDR_WIDTH    = 7 ,  // 参数常量，集中定义便于例化覆盖
-        parameter integer C_PIF_TYPE_GMII_AXIS  = 0  // 参数常量，集中定义便于例化覆盖
+        parameter integer C_PIF_TYPE_GMII_AXIS  = 0,  // 参数常量，集中定义便于例化覆盖
+        parameter integer C_SYNC_MODE           = 0   // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
     )
     (  // 逻辑实现，行为与老源码等价
         input  wire                                s_axi_aclk             ,  // 工作时钟，决定本模块时序推进节拍
@@ -166,15 +167,21 @@
 
    
 
- clk_generator clk_generator_inst(  // 逻辑实现，行为与老源码等价
-    .sys_clk        (s_axi_aclk       ),  // 端口映射，按老源码实例连接关系保留
-    .syc_clk_cnt    (syc_clk_cnt      ),  // 端口映射，按老源码实例连接关系保留
-    .reset_n        (s_axi_aresetn    ),  // 端口映射，按老源码实例连接关系保留
-    .clk_syc        (tx_rs232_clk_syc ),  // 端口映射，按老源码实例连接关系保留
-    .clk_syc_phase  (tx_rs232_clk_syc_phase ),  // 端口映射，按老源码实例连接关系保留
-    .resset_syc     (rs232_rst_n_syc  )  // 端口映射，按老源码实例连接关系保留
-
- );
+    // DEC-44：老源码 syc_asyc_switch 为悬空假开关，clk_generator 产生的同步时钟
+    // 从未接入同步采样逻辑。同步/异步选择改为编译期参数 C_SYNC_MODE：
+    // A1 顶层固定 0，仅保留异步通路；取 1 时在综合展开阶段报错，避免静默生成无效硬件。
+    generate
+      if (C_SYNC_MODE == 1) begin : GEN_SYNC_UNSUPPORTED  // 同步串口协议未在 A1 定义
+        initial begin  // 综合期检查，禁止例化未定义同步协议
+          $display("ERROR: C_SYNC_MODE=1 同步串口协议未定义，禁止实例化（DEC-44）");  // 报错说明
+          $finish;  // 终止展开，避免生成无功能逻辑
+        end
+      end else begin : GEN_ASYNC_ONLY  // A1 默认异步模式
+        assign tx_rs232_clk_syc       = 1'b0;  // 异步模式不产生同步采样时钟
+        assign tx_rs232_clk_syc_phase = 1'b0;  // 异步模式不产生同步相位时钟
+        assign rs232_rst_n_syc        = s_axi_aresetn;  // 同步复位线直接跟随系统复位
+      end
+    endgenerate
 
 
     // Add user 逻辑 here

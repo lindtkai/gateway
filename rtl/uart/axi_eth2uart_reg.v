@@ -48,7 +48,7 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
         output wire [1:0]                        s_axi_rresp             ,  // 端口声明，规范化阶段接口语义不变
         output wire                                s_axi_rvalid            ,  // 握手或使能信号，门控数据通路避免无效写入
         input  wire                                s_axi_rready            ,  // 握手或使能信号，门控数据通路避免无效写入
-        output wire                                syc_asyc_switch         ,    //sync and asyc sel
+        output wire                                syc_asyc_switch         ,    // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
         output wire [2:0]                      tx_frame_start_count    ,  // 端口声明，规范化阶段接口语义不变
         output wire [2:0]                      tx_frame_end_count      ,  // 端口声明，规范化阶段接口语义不变
         output wire [2:0]                      rx_frame_start_count    ,  // 端口声明，规范化阶段接口语义不变
@@ -234,7 +234,7 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
     always @( posedge s_axi_aclk )  // 时序/组合块，保持老源码触发条件与行为
     begin
       if ( s_axi_aresetn == 1'b0 )begin  // 条件判决，维持老源码时序边界
-          slv_reg0  <= 32'h20240616;    //IP version
+          slv_reg0  <= 32'hA1010101;    // A1 版本号（DEC-21），软件只读识别网关设计版本
           slv_reg1  <= 32'd0;  // 逻辑实现，行为与老源码等价
           slv_reg2  <= 32'd4;  // 逻辑实现，行为与老源码等价
           slv_reg3  <= 32'd1;//sync tx head num
@@ -251,9 +251,9 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
           slv_reg14 <= 32'h00000102;//src mac[31:0] 
           slv_reg15 <= 32'h10101020;//src ip[31:0]  
           slv_reg16 <= 32'd2;       //src udp port  
-          slv_reg17 <= 32'd868;    //asyc rs232 set
-          slv_reg18 <= 32'd409600; //asyc rs232 tx fream gap 
-          slv_reg19 <= 32'd868;  // 逻辑实现，行为与老源码等价
+          slv_reg17 <= 32'd1085;   // 异步串口波特率分频默认值 125M/115200=1085（DEC-11/31）
+          slv_reg18 <= 32'd512000; // 发送帧间隔默认值 4.096ms @125M（DEC-32）
+          slv_reg19 <= 32'd1085; // 异步串口另一路分频默认值 125M/115200=1085
           slv_reg20 <= 32'd100000;  // 逻辑实现，行为与老源码等价
           slv_reg21 <= 32'd0;  // 逻辑实现，行为与老源码等价
           slv_reg22 <= 0;  // 逻辑实现，行为与老源码等价
@@ -672,7 +672,7 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
     end    
 
     // add user 逻辑 here
-assign  syc_asyc_switch       =  slv_reg1[0]                ;  // 组合连接，保持老源码信号语义
+assign  syc_asyc_switch       =  slv_reg1[0]                ;  // 保留老寄存器位兼容软件；DEC-44 起由 C_SYNC_MODE 编译期决定，此位不参与运行期切换
 assign  syc_clk_cnt           =  slv_reg2                   ;  // 组合连接，保持老源码信号语义
 
 assign  tx_frame_start_count  =  slv_reg3[2:0]              ;  // 组合连接，保持老源码信号语义

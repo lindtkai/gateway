@@ -40,7 +40,7 @@
       
     );
 
-    parameter   [30:0]  INITIAL_SETUP   = 32'd5208;  // 参数常量，集中定义便于例化覆盖
+    parameter   [30:0]  INITIAL_SETUP   = 32'd1085;  // 125M 统一时钟下 115200bps 默认分频 1085（DEC-11/31）
     localparam  [3:0]   TX_DATA_READ    = 4'h0;  // 参数常量，集中定义便于例化覆盖
     localparam  [3:0]   TX_BIT_START    = 4'h1;  // 参数常量，集中定义便于例化覆盖
     localparam  [3:0]   TX_BIT_ZERO     = 4'h2;  // 参数常量，集中定义便于例化覆盖

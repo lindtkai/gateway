@@ -43,7 +43,7 @@ module asy_uart_rx(  // 模块边界，接口与老源码保持一致
 
 );
 
-    parameter [31:0]    INITIAL_CONFIG  = {32'd5208};   // 100M clock,115200bps,8 data bits,no parity, 1 bit stop bit
+    parameter [31:0]    INITIAL_CONFIG  = {32'd1085};   // 125M 统一时钟下 115200bps 默认分频 1085（DEC-11/31），软件可经 uart_config[23:0] 覆盖
     localparam[3:0]     RX_BIT_START    = 4'h0;  // 参数常量，集中定义便于例化覆盖
     localparam[3:0]     RX_BIT_ZERO     = 4'h1;  // 参数常量，集中定义便于例化覆盖
     localparam[3:0]     RX_BIT_ONE      = 4'h2;  // 参数常量，集中定义便于例化覆盖
@@ -108,6 +108,8 @@ module asy_uart_rx(  // 模块边界，接口与老源码保持一致
      reg [3:0] char_bits_total;   //一个字符的总位宽: 起始位1 + 数据位 + 校验位 + 停止位
      reg        cnt_start;  // 计数器用于超时或帧间隔判决，溢出自然回绕
   wire       rx_data_fifo_full  ;  // 缓存状态位，用于整帧背压与丢包判定
+    wire       rx_fifo_wren      ;  // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
+    reg        rx_frame_oversize ;  // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
     
     
     
@@ -136,6 +138,7 @@ module asy_uart_rx(  // 模块边界，接口与老源码保持一致
      wire [31:0] rx_frame_timeout;  // 计数器用于超时或帧间隔判决，溢出自然回绕
     assign rx_delay_time_auto = (clocks_per_baud * char_bits_total * 32'd7) >> 1;  // 组合连接，保持老源码信号语义
     assign rx_frame_timeout   = rx_delay_time_auto;  // 组合连接，保持老源码信号语义
+    assign rx_fifo_wren       = rx_wren & ~rx_data_fifo_full & ~rx_frame_oversize;  // 仅完整且未越界的帧写入 2048B 缓存
     
     //data_bits编码: 00=8bit 01=7bit 10=6bit 11=5bit
     always @(*) begin  // 时序/组合块，保持老源码触发条件与行为
@@ -153,31 +156,48 @@ module asy_uart_rx(  // 模块边界，接口与老源码保持一致
     
     
     //rx fifo 8bit 128depth
-    rx_data_fifo rx_data_fifo_inst(  // 缓存状态位，用于整帧背压与丢包判定
-        .rst              (!sys_rst_n              ),  // 端口映射，按老源码实例连接关系保留
-        .wr_clk           (sys_clk                 ),  // 端口映射，按老源码实例连接关系保留
-        .rd_clk           (rx_fifo_clk             ),  // 端口映射，按老源码实例连接关系保留
-        .wr_en            (rx_wren                 ),  // 端口映射，按老源码实例连接关系保留
-        .din              (rx_wrda                 ),  // 端口映射，按老源码实例连接关系保留
-        .rd_en            (rx_data_rden            ),  // 端口映射，按老源码实例连接关系保留
-        .dout             (rx_data_rdata           ),  // 端口映射，按老源码实例连接关系保留
-        .full             (                        ),  // 端口映射，按老源码实例连接关系保留
-        .empty            (rx_data_empty            )  // 端口映射，按老源码实例连接关系保留
+    // A1 2048B 接收缓存（DEC-13）：以 rtl/common/async_fifo 替代老源码 Xilinx rx_data_fifo，
+    // 保持 wr_en/rd_en/din/dout/full/empty 语义不变，仅去除厂商原语依赖。
+    async_fifo #(  // 8bit x 2048 双时钟接收缓存
+        .C_DATA_WIDTH (8),  // 串口字节流宽度
+        .C_ADDR_WIDTH (11)  // 11 位地址对应 2048B 深度
+    ) rx_data_fifo_inst (  // 缓存状态位，用于整帧背压与丢包判定
+        .wr_clk           (sys_clk                 ),  // 写入侧使用串口工作时钟
+        .wr_rst_n         (sys_rst_n               ),  // 写域低有效复位
+        .rd_clk           (rx_fifo_clk             ),  // 读出侧使用上层读取时钟
+        .rd_rst_n         (sys_rst_n               ),  // 读域低有效复位
+        .wr_en            (rx_fifo_wren            ),  // 整帧丢包门控后的写入使能
+        .wr_data          (rx_wrda                 ),  // 写入字节
+        .rd_en            (rx_data_rden            ),  // 上层读使能
+        .rd_data          (rx_data_rdata           ),  // 读出字节
+        .full             (rx_data_fifo_full       ),  // 接出满标志供溢出统计与整帧丢包检测
+        .empty            (rx_data_empty           ),  // 读域空标志
+        .almost_full      (                        ),  // A1 采用整帧丢包，不使用近满背压
+        .wr_data_count    (                        ),  // 占用深度留空
+        .rd_data_count    (                        )   // 占用深度留空
     );
     
     //rx int fifo indicate recieve how much data
     //32bit 64depth
-    rx_length_fifo rx_length_fifo_inst(  // 缓存状态位，用于整帧背压与丢包判定
-        .rst                (!sys_rst_n              ),  // 端口映射，按老源码实例连接关系保留
-        .wr_clk             (sys_clk                 ),  // 端口映射，按老源码实例连接关系保留
-        .rd_clk             (rx_fifo_clk             ),  // 端口映射，按老源码实例连接关系保留
-        .din                (rx_len_wrda             ),  // 端口映射，按老源码实例连接关系保留
-        .wr_en              (rx_finish               ),  // 端口映射，按老源码实例连接关系保留
-        .rd_en              (rx_length_rden          ),  // 端口映射，按老源码实例连接关系保留
-        .dout               (rx_length_data          ),  // 端口映射，按老源码实例连接关系保留
-        .full               (                        ),  // 端口映射，按老源码实例连接关系保留
-        .empty              (rx_length_empty         )  // 端口映射，按老源码实例连接关系保留
-    );  
+    // 帧长指示 FIFO：以 rtl/common/async_fifo 替代 Xilinx rx_length_fifo 原语
+    async_fifo #(  // 11bit x 64 帧长缓存
+        .C_DATA_WIDTH (11),  // 帧长最大 1440B，11 位足够表示
+        .C_ADDR_WIDTH (6)    // 64 帧深度，与老源码保持一致
+    ) rx_length_fifo_inst (  // 缓存状态位，用于整帧背压与丢包判定
+        .wr_clk             (sys_clk                 ),  // 写入侧使用串口工作时钟
+        .wr_rst_n           (sys_rst_n               ),  // 写域低有效复位
+        .rd_clk             (rx_fifo_clk             ),  // 读出侧使用上层读取时钟
+        .rd_rst_n           (sys_rst_n               ),  // 读域低有效复位
+        .wr_data            (rx_len_wrda             ),  // 当前帧字节数
+        .wr_en              (rx_finish               ),  // 3.5 字符断帧后置位写帧长
+        .rd_en              (rx_length_rden          ),  // 上层读帧长使能
+        .rd_data            (rx_length_data          ),  // 读出帧长
+        .full               (                        ),  // 满标志留空
+        .empty              (rx_length_empty         ),  // 读域空标志
+        .almost_full        (                        ),  // 近满标志留空
+        .wr_data_count      (                        ),  // 占用深度留空
+        .rd_data_count      (                        )   // 占用深度留空
+    );
     
     //clock rx_data
     always@(posedge sys_clk or negedge sys_rst_n) begin  // 时序/组合块，保持老源码触发条件与行为
@@ -622,8 +642,8 @@ always@(posedge sys_clk or negedge sys_rst_n)begin  // 时序/组合块，保持老源码触
     if( !sys_rst_n)begin  // 条件判决，维持老源码时序边界
         rx_finish  <= 1'b0;  // 逻辑实现，行为与老源码等价
     end
-    else if(delay_50ms_cnt > rx_frame_timeout && pre_state== RX_IDLE)begin  // 条件判决，维持老源码时序边界
-       rx_finish  <= 1'b1;  // 逻辑实现，行为与老源码等价
+    else if(delay_50ms_cnt > rx_frame_timeout && pre_state== RX_IDLE && !rx_frame_oversize)begin  // 越界帧不提交长度
+       rx_finish  <= 1'b1;  // 帧结束脉冲，通知上层读取帧长
     end
     else begin  // 条件判决，维持老源码时序边界
         rx_finish  <= 1'b0;  // 逻辑实现，行为与老源码等价
@@ -635,11 +655,11 @@ always@(posedge sys_clk or negedge sys_rst_n)begin  // 时序/组合块，保持老源码触
      if(!sys_rst_n)begin  // 条件判决，维持老源码时序边界
          rx_len_wrda  <= 11'd0;  // 发送数据通路，保持老源码位序语义
      end
-     else if(rx_wren == 1'b1)begin  // 条件判决，维持老源码时序边界
+     else if(rx_fifo_wren == 1'b1)begin  // 仅实际写入缓存的字节计入帧长
         rx_len_wrda  <= rx_len_wrda + 1'b1;  // 发送数据通路，保持老源码位序语义
      end
      else if(pre_state == RX_FINISH)begin  // 条件判决，维持老源码时序边界
-        rx_len_wrda  <= 8'd0;  // 发送数据通路，保持老源码位序语义
+        rx_len_wrda  <= 11'd0;  // 11 位帧长计数器回到零，等待下一帧
      end
      else begin  // 条件判决，维持老源码时序边界
        rx_len_wrda  <= rx_len_wrda;  // 发送数据通路，保持老源码位序语义
@@ -664,4 +684,18 @@ always@(posedge sys_clk or negedge sys_rst_n)begin  // 时序/组合块，保持老源码触
 //  RX 侧不再输出 uart_rx_enable: 485 半双工方向由 TX 侧的 uart_tx_enable / uart_rx_enable
 //  统一产生(见 stream_uart_tx.v / asy_uart_tx.v 中的 422/485 收发方向控制逻辑)
 //  assign uart_rx_enable = (uart_485_422_sel==1 && pre_state!=RX_IDLE) ?  0 : 1 ;
+
+// 单条串口数据上限 1440B（DEC-12）：越界后置位丢弃标志，
+    // 本帧不再写入缓存与帧长 FIFO，等待 3.5 字符断帧后自动清零。
+    always@(posedge sys_clk or negedge sys_rst_n)begin  // 越界帧整帧丢弃标志
+        if(!sys_rst_n)begin  // 低有效复位进入确定状态
+            rx_frame_oversize <= 1'b0;  // 复位清除丢弃标志
+        end
+        else if(rx_len_wrda >= 11'd1440 && rx_wren == 1'b1)begin  // 达到 1440B 上限
+            rx_frame_oversize <= 1'b1;  // 本帧整帧丢弃
+        end
+        else if(pre_state == RX_FINISH)begin  // 帧结束
+            rx_frame_oversize <= 1'b0;  // 为下一帧恢复接收
+        end
+    end
 endmodule  // 模块边界，接口与老源码保持一致
