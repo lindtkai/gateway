@@ -162,92 +162,80 @@ module asy_uart_rx (
     //   RX_FINISH：瞬时态，由 3.5 字符超时触发，清断帧/帧长/越界标志后回 RX_IDLE
 
     /*
-    错误与中断状态寄存器按「脉冲 → 锁存 → 寄存」分层：
-    parity_err / frame_err 是单拍组合结果，parity_err_r 锁存到帧长提交时，
-    rx_overflow 与 int_uart 供上层按《寄存器手册》错误分类寄存器读清零（DEC-20）
-    parity_err 与 frame_err 均为单拍脉冲，避免持续电平被误多次统计
-    单拍错误标志：复位清零；不跨时钟传递，由后续时序块锁存成层次化错误状态
+     错误与中断状态寄存器按「脉冲 → 锁存 → 寄存」分层：
+     parity_err / frame_err 是单拍组合结果，避免持续电平被重复统计；
+     parity_err_r 把逐字符校验错或到本帧提交时刻，供上层按帧读清零（DEC-20）；
+     rx_overflow 与 int_uart 同属错误分类统计，不跨时钟传递。
     */
-    reg   parity_err;
-    reg   frame_err;
-    reg   int_uart;
-    reg   rx_overflow;
-    reg   rx_finish;
+    reg   parity_err;     // 单拍校验错脉冲，逐字符或入 parity_err_r
+    reg   frame_err;      // 停止位非高时单拍帧错脉冲，放弃本字节
+    reg   int_uart;       // 经 int_enable 屏蔽后的中断输出
+    reg   rx_overflow;    // 2048B 缓存满时单拍丢包脉冲，强制中断通知软件（DEC-20）
+    reg   rx_finish;      // 3.5 字符断帧提交单拍脉冲，触发帧长 FIFO 写入
 
     /*
-    配置字位域表（与 asy_uart_tx / 《寄存器手册》UART IP 窗口一致）：
-      [23:0] 波特率分频 = 125M/baud - 1，默认 1085 对应 115200bps；
-      [24]   奇/偶校验选择（1=奇校验，0=偶校验），仅 use_parity=1 时生效；
-      [25]   固定校验位电平（1=mark，0=space），仅 fixd_parity=1 时生效；
-      [26]   校验使能，决定 RX_PARITY 态是否进入及断帧字符位数是否加 1；
-      [27]   双停止位使能，决定 RX_SECOND_STOP 态是否进入；
-      [29:28] 数据位编码 00=8、01=7、10=6、11=5；
-      [30]   中断使能，屏蔽 int_uart 输出；[31] 保留。
-    配置字解码：uart_config[31:0] 由软件按 AXI 窗口下发，字段定义与 asy_uart_tx 一致。
-    位域划分让收发两侧共享同一份软件配置字，避免新增 AXI 窗口与驱动改动：
-    [30]=中断使能 [29:28]=数据位编码 [27]=双停止位 [26]=校验使能
-    [25]=固定校验位 [24]=奇/偶校验 [23:0]=波特率分频（125M/baud）
-    两个 FIFO 共用低有效异步复位，写域与读域复位均由 sys_rst_n 取反产生
+     配置字位域表（与 asy_uart_tx / 《寄存器手册》UART IP 窗口一致）：
+       [23:0] 波特率分频 = 125M/baud，默认 1085 对应 115200bps；
+       [24]   奇/偶校验选择（1=奇、0=偶），仅 use_parity=1 时生效；
+       [25]   固定校验位电平（1=mark、0=space），仅 fixd_parity=1 时生效；
+       [26]   校验使能，决定 RX_PARITY 态与断帧字符位数是否加 1；
+       [27]   双停止位使能，决定 RX_SECOND_STOP 态是否进入；
+       [29:28] 数据位编码 00=8、01=7、10=6、11=5；
+       [30]   中断使能，屏蔽 int_uart；[31] 保留。
+     配置字仅在 RX_IDLE 锁存为 uart_config_r，保证一帧内波特率与帧格式原子生效，
+     避免软件在字节中途改写造成同一帧前后采样节拍不一致。
     */
-    wire        fifo_reset;
-    wire [27:0] clocks_per_baud;
-    wire [27:0] break_condition;
-    wire [27:0] half_baud;
-    wire [1:0]  data_bits;
-    wire        use_parity;
-    wire        parity_odd;
-    wire        fixd_parity;
-    wire        dblstop;
-    wire [23:0] bsp_cnt;
-    wire        int_enable;
-    wire [9:0]  int_data_count;
-    reg  [19:0] int_cnt;
-    reg         parity_err_r;
-    reg  [31:0] uart_config_r;
-    reg  [27:0] baud_counter;
-    reg         zero_baud_counter;
-    /*
-    接收数据通路：rx_wrda 按 UART 低位先收组装字节，rx_wren 为单拍写脉冲；
-    rx_len_wrda 为 11 位（可覆盖 1440B 上限），与字节 FIFO 写入同拍递增，
-    保证帧长 FIFO 与字节 FIFO 的写序严格一一对应；
-    cur_state / nxt_state 为三段式 FSM 状态寄存器（§11），组合次态用阻塞赋值
-    帧长计数器 rx_len_wrda 为 11 位，与字节 FIFO 一一对应，随断帧提交到帧长 FIFO
-    cur_state / nxt_state 为三段式 FSM 状态寄存器（§11）
-    状态寄存器与数据通路寄存器分开声明：状态机只复位 cur_state/nxt_state，
-    移位寄存器 rx_wrda 由各数据块独立清零，避免整片复位网络扇出过大（§7.3.2）
-    */
-    reg         rx_wren;
-    reg  [7:0]  rx_wrda;
-    reg         rx_len_wren;
-    reg  [10:0] rx_len_wrda;
-    reg  [1:0]  len_state;
-    reg  [3:0]  cur_state;
-    reg  [3:0]  nxt_state;
-    reg         uart_rx_r0;
-    reg         uart_rx_r2;
-    reg         calc_parity;
-    reg  [27:0] chg_counter;
-    reg         rx_line_idle;
-
-    reg   rx_length_empty_r;
-    reg   first_int;
-    reg   recv_en;
+    wire        fifo_reset;         // sys_rst_n 取反，两路双口 FIFO 写/读侧共用低有效复位
+    wire [27:0] clocks_per_baud;    // bsp_cnt 零扩展，整比特中心采样与 3.5 字符超时的统一节拍
+    wire [27:0] break_condition;    // 16×bsp_cnt，连续无跳变达此值才判 Break 并清 recv_en
+    wire [27:0] half_baud;          // bsp_cnt/2 - 1，起始位半比特二次确认的倒计数预装值
+    wire [1:0]  data_bits;          // 数据位编码，决定每帧采样位数与 3.5 字符断帧基数
+    wire        use_parity;         // 校验使能，决定 RX_PARITY 态是否进入
+    wire        parity_odd;         // 奇/偶校验极性，与发送端 asy_uart_tx 语义一致
+    wire        fixd_parity;        // 固定校验电平使能，按 mark/space 直接比对线路
+    wire        dblstop;            // 双停止位使能，决定是否进入 RX_SECOND_STOP
+    wire [23:0] bsp_cnt;            // 软件直写的 125M/baud 分频值，所有波特率派生量的唯一来源
+    wire        int_enable;         // 中断总使能，屏蔽帧到达/滞留超时/溢出中断
+    reg  [19:0] int_cnt;            // 帧长 FIFO 滞留超时计数，满 10000 拍触发中断防漏读
+    reg         parity_err_r;       // 按帧汇总的校验错，帧长提交时供上层读清零
+    reg  [31:0] uart_config_r;      // 仅在 RX_IDLE 锁存的软件配置字，整帧参数原子生效
+    reg  [27:0] baud_counter;       // 预装式波特率倒计数，减到 1 产生整比特采样中心
+    reg         zero_baud_counter;  // 采样中心单拍脉冲，驱动所有 RX_* 等待态推进（§11）
 
     /*
-    断帧与缓存门控：delay_50ms_cnt 沿用老信号名但语义已改为 3.5 字符自适应超时，
-    不随固定 50ms 延时工作；rx_data_fifo_full 来自 2048B 异步 FIFO 写域，
-    rx_frame_oversize 表示当前帧已超 1440B；两者经 rx_fifo_wren 门控实现整帧丢包
-    rx_data_fifo_full 来自 2048B 异步 FIFO 写域，rx_frame_oversize 表示帧长超 1440B
-    二者共同经 rx_fifo_wren 门控实现整帧丢包（DEC-14），不按字节丢弃
-    断帧计数器命名沿用老源码 delay_50ms_cnt，但已改为 3.5 字符自适应超时（DEC-32）；
-    char_bits_total 为单字符总位数，rx_frame_timeout 由二者与波特率分频派生
+     接收数据通路：rx_wrda 按 UART 低位先收组装字节，rx_wren 为单拍写脉冲；
+     rx_len_wrda 为 11 位帧内字节计数，与字节 FIFO 写入同拍递增，
+     保证帧长 FIFO 与字节 FIFO 的写序严格一一对应（DEC-14）；
+     状态寄存器与数据通路寄存器分开复位，降低复位网络扇出（§7.3.2）。
     */
-    reg  [3:0] delay_50ms_cnt;
-    reg [3:0] char_bits_total;   //一个字符的总位宽: 起始位1 + 数据位 + 校验位 + 停止位
-    reg   cnt_start;
-    wire  rx_data_fifo_full;
-    wire rx_fifo_wren;   // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
-    reg rx_frame_oversize;   // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
+    reg         rx_wren;           // 单拍字节写脉冲，与 rx_wrda 有效拍对齐
+    reg  [7:0]  rx_wrda;           // 8bit 移位组装寄存器，LSB first
+    reg         rx_len_wren;       // 帧长 FIFO 单拍写使能，仅 RX_FINISH 态拉高
+    reg  [10:0] rx_len_wrda;       // 帧内字节计数，11bit 覆盖 2048B 缓存上限
+    reg  [3:0]  cur_state;         // 三段式 FSM 状态寄存器，sys_clk 异步复位回 RX_IDLE
+    reg  [3:0]  nxt_state;         // 组合次态寄存器（阻塞赋值，default 回 RX_IDLE）
+    reg         uart_rx_r0;        // 异步串行输入两级同步第 1 拍，抑制亚稳态
+    reg         uart_rx_r2;        // 两级同步第 2 拍，供起始位与数据位采样
+    reg         calc_parity;       // 逐数据位异或的滚动校验值
+    reg  [27:0] chg_counter;       // 线路无跳变持续拍数，用于 Break 与空闲判决
+    reg         rx_line_idle;      // 达到 break_condition 的单拍线路空闲指示
+    reg         rx_length_empty_r; // 读域帧长 FIFO 空标志打拍，用于空→非空边沿检测
+    reg         first_int;         // 帧长 FIFO 空→非空单拍，唤醒上层读取新帧
+    reg         recv_en;           // 线路跳变检测使能，Break 或超时空闲时清零
+
+    /*
+     断帧与缓存门控：delay_50ms_cnt 沿用老信号名但语义已改为 3.5 字符自适应超时
+     （DEC-32），不随固定 50ms 延时工作；rx_data_fifo_full 来自 2048B 异步 FIFO 写域，
+     rx_frame_oversize 表示当前帧已超 1440B；两者经 rx_fifo_wren 门控实现整帧丢包
+     （DEC-12/14），不按字节丢弃。char_bits_total 为单字符总位数，
+     rx_frame_timeout 由二者与波特率分频派生。
+    */
+    reg  [3:0] delay_50ms_cnt;  // 3.5 字符断帧超时计数（老信号名，语义已改，DEC-32）
+    reg  [3:0] char_bits_total; // 单字符总位数：1 起始 + 数据位 + 校验位 + 停止位
+    reg        cnt_start;       // 断帧超时使能，收到首字节后启动
+    wire       rx_data_fifo_full; // 2048B 字节 FIFO 写域满标志，触发整帧丢弃
+    wire       rx_fifo_wren;    // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
+    reg        rx_frame_oversize; // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
 
     /*
     配置字段拆位：全部由锁存后的 uart_config_r 产生，保证一帧内参数稳定；

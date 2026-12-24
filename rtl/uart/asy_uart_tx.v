@@ -100,32 +100,42 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     localparam [3:0] TX_SHIFT_LAST = TX_SECOND_STOP;   //移位发送的最后一个状态(第二停止位)
     localparam [7:0] RS485_SETUP = 8'd20;   //485 方向建立时间: DE 提前于起始位的系统时钟个数
 
-    wire  tx_full;
-    reg   tx_busy;
-    wire[23:0] clocks_per_baud;
-    wire[27:0] break_condition;
-    wire[1:0] data_bits;
-    wire        use_parity;
-    wire        fixd_parity;
-    wire        parity_odd;
-    wire        fixdp_value;
-    wire        dblstop;
-    reg  [31:0] uart_config_r;
-    reg  [23:0] baud_counter;
-    reg         calc_parity;
-    reg         zero_baud_counter;
-    reg  [3:0]  nxt_state;
-    reg         tx_empty_r0;
-    reg         tx_empty_r1;
-    wire        tx_empty;
-    reg  [31:0] delay_50ms;
-    reg  [31:0] send_byte_cnt_r;
+    /*
+     波特率与帧格式派生量：全部来自仅在 TX_IDLE 锁存的 uart_config_r，
+     保证软件改写配置字时不会造成同一帧前/后半波特率或帧格式不一致。
+     clocks_per_baud=125M/baud 决定整比特中心；break_condition=16×分频
+     用于 Break 检测；baud_counter 从预装值递减到 1 产生 zero_baud_counter 单拍脉冲。
+    */
+    wire  tx_full;             // 2048B 发送缓存写域满标志，用于整帧丢弃判定
+    reg   tx_busy;             // 发送器占用标志，防止帧间隔等待期间被重复启动
+    wire [23:0] clocks_per_baud;  // 整比特波特率分频，预装 baud_counter 的基准
+    wire [27:0] break_condition;  // 16 倍波特率周期，用于长低电平 Break 条件判定
+    wire [1:0]  data_bits;        // 数据位编码 00=5/01=6/10=7/11=8，与接收侧约定一致
+    wire        use_parity;       // 校验使能，决定 TX_PARITY 态是否进入
+    wire        fixd_parity;      // 固定校验位使能，按 mark/space 直接输出
+    wire        parity_odd;       // 奇/偶或固定校验极性选择
+    wire        fixdp_value;      // 固定校验位的实际输出电平
+    wire        dblstop;          // 双停止位使能，决定是否进入 TX_SECOND_STOP
+    reg  [31:0] uart_config_r;    // 仅在 TX_IDLE 锁存的软件配置字，整帧参数原子生效
+    reg  [23:0] baud_counter;     // 预装式波特率倒计数，减到 1 时产生采样中心
+    reg         calc_parity;      // 逐数据位异或得到的滚动校验值
+    reg         zero_baud_counter; // 波特率中心单拍脉冲，驱动所有 TX_* 等待态推进
+    reg  [3:0]  nxt_state;        // 三段式 FSM 组合次态（阻塞赋值，default 回 TX_IDLE）
+    reg         tx_empty_r0;      // 发送 FIFO 空标志两级同步第 1 拍
+    reg         tx_empty_r1;      // 两级同步第 2 拍，避免空标志抖动误启发送
+    wire        tx_empty;         // 2048B 发送缓存空标志
+    reg  [31:0] delay_50ms;       // 帧间隔计数器（老信号名，语义为软件可配帧间隔，DEC-32）
+    reg  [31:0] send_byte_cnt_r;  // 32 位回绕发送字节计数，按写入缓存的有效字节累加（DEC-20）
 
-    reg[3:0] cur_state;
-    reg   tx_rden;
-    wire[7:0] tx_rdata;
-    reg[7:0] send_data;
-    reg   tx_send;
+    /*
+     发送状态与数据通路：cur_state 只在控制通路复位，数据通路寄存器独立清零，
+     降低复位网络扇出（§7.3.2）；tx_send 为两级同步后的「缓存非空」启动条件。
+    */
+    reg  [3:0]  cur_state;      // 三段式 FSM 状态寄存器，复位回 TX_IDLE
+    reg         tx_rden;        // 发送 FIFO 单拍读使能，与 TX_DATA_READ 态对齐
+    wire [7:0]  tx_rdata;       // 发送 FIFO 读出的待发字节
+    reg  [7:0]  send_data;      // 逐位移位寄存器，LSB first 驱动 uart_tx
+    reg         tx_send;        // 缓存非空启动标志，IDLE 态据此进入 TX_DATA_READ
 
     /*
      RS-485 方向时序三段分析（ DEC-45 仅影响 UART 物理层，不改变以太网侧）：

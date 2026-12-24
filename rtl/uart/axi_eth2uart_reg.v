@@ -157,36 +157,36 @@ module axi_eth2uart_reg #(
      0x44~0x50 为波特率分频与帧间隔，0x54 为废止方向位兼容，0x58 为 485/422 模式选择，
      0x70/0x74 为端口字节计数。
     */
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg0;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg1;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg2;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg3;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg4;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg5;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg6;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg7;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg8;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg9;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg10;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg11;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg12;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg13;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg14;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg15;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg16;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg17;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg18;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg19;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg20;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg21;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg22;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg23;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg24;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg25;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg26;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg27;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg28;
-    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg29;
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg0;     // 0x00 版本号只读 0xA1010101（DEC-21）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg1;     // 0x04 老同步/异步兼容位，不参与异步通路（DEC-44）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg2;     // 0x08 帧头计数配置
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg3;     // 0x0C 帧尾计数配置
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg4;     // 0x10 保留帧头/识别参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg5;     // 0x14 保留长度参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg6;     // 0x18 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg7;     // 0x1C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg8;     // 0x20 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg9;     // 0x24 dst_mac[31:0]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg10;    // 0x28 dst_mac[47:32]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg11;    // 0x2C dst_ip
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg12;    // 0x30 dst_udp_port
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg13;    // 0x34 src_mac[47:32]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg14;    // 0x38 src_mac[31:0]
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg15;    // 0x3C src_ip
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg16;    // 0x40 src_udp_port
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg17;    // 0x44 uart_config 波特率/帧格式，默认 1085
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg18;    // 0x48 delay_time 帧间隔，默认 512000（4.096ms@125M）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg19;    // 0x4C 第二路分频默认 1085
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg20;    // 0x50 保留帧间隔参数
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg21;    // 0x54 原 422 方向位，保留读写兼容但已废止（DEC-45）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg22;    // 0x58 bit0=uart_485_422_sel（1=485 半双工，0=422 全双工）
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg23;    // 0x5C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg24;    // 0x60 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg25;    // 0x64 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg26;    // 0x68 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg27;    // 0x6C 保留
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg28;    // 0x70 send_byte_cnt 只读字节统计
+    reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg29;    // 0x74 receive_byte_cnt 只读字节统计
     wire                            slv_reg_rden;
     wire                            slv_reg_wren;
     reg  [C_S_AXI_DATA_WIDTH - 1:0] reg_data_out;

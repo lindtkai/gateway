@@ -135,15 +135,15 @@ reg  [15:0] rs232_leng_reg;
  驱动与消费者，按 DEC-42 一并删除；当前模块只剩 GMII 字节流打拍、
  UDP 校验和插入、FCS 追加与 IFG 计数四条职责，避免综合后残留悬空逻辑。
 */
-reg  [7:0]  ethtx_end_cnt;
-reg         gmii_crc_en;
-reg         reset_crc;
-reg         gmii_txd_dv;
-reg  [7:0]  gmii_txd;
-wire        data_fifo_rd_en;
-wire [31:0] gmii_crc;
-wire [15:0] crc_chksum_index;
-wire [7:0]  tx_data_out;
+reg  [7:0]  ethtx_end_cnt;         // END 态 IFG 计数，满 12 拍后释放（IEEE 802.3）
+reg         gmii_crc_en;           // CRC 累加使能，从字节 8 推进至 crc_chksum_index
+reg         reset_crc;             // CRC 寄存器清零脉冲，在 eth_tx_cnt=0 时置位
+reg         gmii_txd_dv;           // GMII 数据有效，TRANS 态连续为高
+reg  [7:0]  gmii_txd;              // GMII 输出字节，在 FCS 区间替换为 gmii_crc
+wire        data_fifo_rd_en;       // 字节 FIFO 读使能，TRANS 态且 FIFO 非空时拉高
+wire [31:0] gmii_crc;              // dwc_eqos_crc 输出的 32bit 以太网 FCS
+wire [15:0] crc_chksum_index;      // FCS 起始字节偏移，由 rs232_leng_reg 派生
+wire [7:0]  tx_data_out;           // eth_tx_fifo 读出的字节流，非 FCS 拍直传 GMII
 
     /*
      FCS 起始偏移：以实际 UDP 载荷长度决定 CRC 结束点；

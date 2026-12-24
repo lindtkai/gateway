@@ -55,11 +55,16 @@ module clk_generator(
 
     );
 
-    reg  [31:0] clk_phase_cnt;
-    reg  [31:0] clk_cnt;
-    reg         clk_syc1;
-    reg         clk_syc_phase1;
-    reg  [31:0] reset_cnt;
+    /*
+     两路相位时钟各用独立计数器：clk_cnt 预装 syc_clk_cnt>>1 使 clk_syc 与
+     clk_syc_phase 起点相差半个分频周期，省去额外相位状态机；
+     reset_cnt 计数 20 拍后释放 resset_syc，等待 BUFG 与对端时钟稳定。
+    */
+    reg  [31:0] clk_phase_cnt;   // 相位时钟分频计数，到 syc_clk_cnt 清零并翻转
+    reg  [31:0] clk_cnt;         // 主同步时钟分频计数，初值半周期实现相位错开
+    reg         clk_syc1;        // 主同步方波寄存，经 BUFG 输出 clk_syc
+    reg         clk_syc_phase1;  // 90° 相位方波寄存，经 BUFG 输出 clk_syc_phase
+    reg  [31:0] reset_cnt;       // 复位展宽计数，满 20 拍才释放 resset_syc
 
     /*
      相位时钟分频计数：syc_clk_cnt 为周期终值，计数到终值清零，产生 50% 占空比翻转节拍；
