@@ -1,16 +1,17 @@
-# Xilinx IP 来源与迁移清单
+# UART IP 来源与迁移清单
 
 | 项 | 内容 |
 | --- | --- |
+| 存放目录 | `rtl/uart/ip/`（UART 用到的 IP 统一归置于此，按用户要求建立；`rtl/ip/` 留给后续非 UART IP） |
 | 来源工程 | `C:/Users/lindt/Desktop/uart/ip/src/`（老串口工程，仓库外原件不修改，DEC-42/43） |
-| IP 类型 | `xilinx.com:ip:fifo_generator:13.2`（8 个实例） |
+| IP 类型 | `xilinx.com:ip:fifo_generator:13.2`（8 个实例，其中 6 个仍在 `rtl/uart/` 例化，2 个已替换留档） |
 | 迁移范围 | 每个 IP 的 `.xci` 配置描述 + `.veo`（Verilog 例化模板）+ `.vho`（VHDL 例化模板） |
 | 不迁移 | Vivado 生成的 `.xml` 元数据（每个约 572KB，可由 Vivado 依据 `.xci` 重新生成）、仿真网表 `*_sim_netlist.v`、综合 `.dcp` |
-| 目录规范 | 见 `doc/00-engineering/00-directory-structure.md` §`rtl/ip/`；`.xci` 是描述文件不是产物，必须入库 |
+| 目录规范 | 见 `doc/00-engineering/00-directory-structure.md` §`rtl/uart/ip/`；`.xci` 是描述文件不是产物，必须入库 |
 
 ## 一、迁移清单与关键参数
 
-参数由各 `.xci` 的 `PARAM_VALUE.Input_Data_Width` / `Input_Depth` / `Fifo_Implementation` 提取。
+参数由各 `.xci` 的 `PARAM_VALUE.Input_Data_Width` / `Input_Depth` / `Fifo_Implementation` 提取；每个 IP 的配置与模板位于 `rtl/uart/ip/<IP 实例名>/`。
 
 | IP 实例 | 数据宽度 | 深度 | 时钟实现 | 当前例化位置（`rtl/uart/`） | 状态 |
 | --- | --- | --- | --- | --- | --- |
