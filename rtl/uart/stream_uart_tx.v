@@ -23,8 +23,8 @@
 //      在本阶段仍沿用老源码例化，A1 适配改动阶段再按 DEC-43/44 逐项处理。
 //   4) 注释率阈值 70%（P-02），行尾注释说明信号用途与时序/复位理由。
     module stream_uart_tx(  // 模块边界，接口与老源码保持一致
-        input wire  uart_485_422_sel ,   //1=RS-485 半双工(方向自适应)  0=RS-422
-        input  wire [1:0]    uart_422_dir    ,   //RS-422 方向: 00=全双工 01=只接收 10=只发送
+        input wire  uart_485_422_sel ,   //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
+
         input  wire           sys_clk         ,  // 工作时钟，决定本模块时序推进节拍
         input  wire           sys_rst_n       ,  // 低有效复位，保证上电进入确定状态
         input  wire [31:0]    uart_config     ,  // 端口声明，规范化阶段接口语义不变
@@ -62,9 +62,9 @@
     localparam  [3:0]   TX_SHIFT_FIRST   = TX_BIT_START   ;   //移位发送的第一个状态(起始位)
     localparam  [3:0]   TX_SHIFT_LAST    = TX_SECOND_STOP ;   //移位发送的最后一个状态(第二停止位)
     localparam  [7:0]   RS485_SETUP      = 8'd20          ;   //485 方向建立时间: DE 提前于起始位的系统时钟个数
-    localparam  [1:0]   DIR_422_FULL     = 2'b00          ;   //422 全双工: 收发同时使能
-    localparam  [1:0]   DIR_422_RX_ONLY  = 2'b01          ;   //422 只接收
-    localparam  [1:0]   DIR_422_TX_ONLY  = 2'b10          ;   //422 只发送
+
+
+
     
     reg [31:0] send_byte_cnt_reg ;  // 计数器用于超时或帧间隔判决，溢出自然回绕
     
@@ -119,7 +119,7 @@
     //  485(半双工): 发送窗口自动跟随发送状态机, 起始位之前提前建立, 
     //               最后一个停止位结束后延时释放总线, uart_tx_enable /
     //               uart_rx_enable 互斥, 空闲时自动回到接收
-    //  422        : 方向由 uart_422_dir 静态决定, 与发送状态机无关
+    //  422        : 固定全双工，收发同时使能，无方向控制端口（DEC-45）
     //-------------------------------------------------------------------------
     assign tx_shifting     = (pre_state >= TX_SHIFT_FIRST) && (pre_state <= TX_SHIFT_LAST);  // 组合连接，保持老源码信号语义
     assign rs485_dir_ready = (uart_485_422_sel == 1'b0) ||                     //422 无需方向切换
@@ -518,12 +518,9 @@ end
 //收发使能输出
 //  485 半双工: 发送窗口内 uart_tx_enable=1 / uart_rx_enable=0(驱动总线)
 //              其余时间   uart_tx_enable=0 / uart_rx_enable=1(释放总线接收)
-//  422       : 由 uart_422_dir 决定, 默认 00 为全双工(收发同时使能)
+//  422       : 固定全双工，收发同时使能，移除 uart_422_dir 与单向/只收/只发配置（DEC-45）
 //-----------------------------------------------------------------------------
-wire rs422_tx_en = (uart_422_dir == DIR_422_RX_ONLY) ? 1'b0 : 1'b1;   //只接收时关闭发送器
-wire rs422_rx_en = (uart_422_dir == DIR_422_TX_ONLY) ? 1'b0 : 1'b1;   //只发送时关闭接收器
-
-assign uart_tx_enable = uart_485_422_sel ? rs485_tx_hold  : rs422_tx_en;  // 组合连接，保持老源码信号语义
-assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : rs422_rx_en;  // 组合连接，保持老源码信号语义
+assign uart_tx_enable = uart_485_422_sel ? rs485_tx_hold : 1'b1;  // 422 全双工恒使能发送器
+assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : 1'b1;  // 422 全双工恒使能接收器
   
 endmodule  // 模块边界，接口与老源码保持一致

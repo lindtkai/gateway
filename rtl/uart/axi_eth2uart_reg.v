@@ -62,8 +62,8 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
         output wire [31:0]                      uart_config             ,  // 端口声明，规范化阶段接口语义不变
         output wire [31:0]                      delay_time              ,  // 计数器用于超时或帧间隔判决，溢出自然回绕
         output wire [31:0]                      syc_clk_cnt             ,  // 计数器用于超时或帧间隔判决，溢出自然回绕
-        output wire                                uart_485_422_sel        ,   //0x58 bit0: 1=RS-485 半双工   0=RS-422
-        output wire [1:0]                      uart_422_dir            ,   //0x54 bit[1:0]: RS-422 方向 00=全双工 01=只接收 10=只发送(485 模式下忽略)
+        output wire                                uart_485_422_sel        ,   //0x58 bit0: 1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+
         input  wire [31:0]                      send_byte_cnt           ,  // 计数器用于超时或帧间隔判决，溢出自然回绕
         input  wire [31:0]                      receive_byte_cnt  // 计数器用于超时或帧间隔判决，溢出自然回绕
         
@@ -255,7 +255,7 @@ module axi_eth2uart_reg #(  // 模块边界，接口与老源码保持一致
           slv_reg18 <= 32'd512000; // 发送帧间隔默认值 4.096ms @125M（DEC-32）
           slv_reg19 <= 32'd1085; // 异步串口另一路分频默认值 125M/115200=1085
           slv_reg20 <= 32'd100000;  // 逻辑实现，行为与老源码等价
-          slv_reg21 <= 32'd0;  // 逻辑实现，行为与老源码等价
+          slv_reg21 <= 32'd0;  // 保留老偏移 0x54 读写兼容，原 422 方向位已废止（DEC-45）
           slv_reg22 <= 0;  // 逻辑实现，行为与老源码等价
           slv_reg23 <= 0;  // 逻辑实现，行为与老源码等价
           slv_reg24 <= 0;  // 逻辑实现，行为与老源码等价
@@ -687,7 +687,7 @@ assign  src_ip                =  slv_reg15                  ;  // 组合连接，保持
 assign  src_port              =  slv_reg16                  ;  // 组合连接，保持老源码信号语义
 assign  uart_config           =  slv_reg17                  ;  // 组合连接，保持老源码信号语义
 assign  delay_time            =  slv_reg18                  ;  // 组合连接，保持老源码信号语义
-assign  uart_422_dir           =  slv_reg21[1:0]             ;   //0x54 RS-422 收发方向选择
-assign  uart_485_422_sel       =  slv_reg22[0]               ;   //0x58 1=RS-485 半双工  0=RS-422
+// slv_reg21[1:0] 原 RS-422 方向选择已废止（DEC-45）：422 固定全双工，寄存器保留读写兼容
+assign  uart_485_422_sel       =  slv_reg22[0]               ;   //0x58 1=RS-485 半双工  0=RS-422 全双工
 
 endmodule  // 模块边界，接口与老源码保持一致

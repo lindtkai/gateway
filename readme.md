@@ -10,7 +10,7 @@
 | `prj/` | 工程与流程：`vivado/`（及其他工具）工程文件、`constraints/` 约束、`script/` 构建与门禁脚本 |
 | `out/` | **所有产物**，整棵不入库：`build/` 中间产物、`release/` 交付物、`log/` 日志、`wave/` 波形 |
 
-> **唯一设计基准：`doc/20-design/网关设计方案_a1_26121801.md`**（由 `网关设计方案_a1_26121801.docx` 转换，含 Mermaid 流程图与表格、原图 `doc/20-design/images/`）。所有需求、报文、技术、寄存器文档与代码均须与 A1 及其文末 DEC-01~DEC-44 确认口径一致；寄存器地址以用户拟定表、基地址 `0x4000_0000` 及 CAN 源码 8 设备展开（《寄存器手册》v5.0，DEC-40/41）为准；CAN 侧按工程规范重写，串口侧在老代码基础上逐份规范化移植入 `rtl/uart/`（`C:/Users/lindt/Desktop/uart/ip/src/defaultlib` 下原件不修改、不直接例化）并补功能、去除两 485 合一 422，不引入 AXIS（DEC-42/43、PRB-011）。
+> **唯一设计基准：`doc/20-design/网关设计方案_a1_26121801.md`**（由 `网关设计方案_a1_26121801.docx` 转换，含 Mermaid 流程图与表格、原图 `doc/20-design/images/`）。所有需求、报文、技术、寄存器文档与代码均须与 A1 及其文末 DEC-01~DEC-45 确认口径一致；寄存器地址以用户拟定表、基地址 `0x4000_0000` 及 CAN 源码 8 设备展开（《寄存器手册》v5.0，DEC-40/41）为准；CAN 侧按工程规范重写，串口侧在老代码基础上逐份规范化移植入 `rtl/uart/`（`C:/Users/lindt/Desktop/uart/ip/src/defaultlib` 下原件不修改、不直接例化）并补功能、去除两 485 合一 422，不引入 AXIS（DEC-42/43、PRB-011）。
 > 每个目录的职责边界（放什么 / 不放什么 / 是否入库 / 放错时怎么判断）见 **`doc/00-engineering/00-directory-structure.md`**。
 > 写任何 RTL / testbench 代码前必须先读 **`doc/00-engineering/fpga编写代码规范.md`**，它是强制规范，不是建议。
 > **语言：只允许 Verilog-2005（`.v` / `.vh`）。SystemVerilog（`logic`/`always_ff`/`always_comb`/`typedef`/`interface`）与 VHDL 一律禁止。**

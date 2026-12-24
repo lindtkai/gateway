@@ -29,8 +29,7 @@ module eth_rx_uart_tx#(  // 模块边界，接口与老源码保持一致
  
     )
 (  // 逻辑实现，行为与老源码等价
-    input   wire               uart_485_422_sel     ,    //1=RS-485 半双工(方向自适应)  0=RS-422
-    input   wire  [1:0]       uart_422_dir         ,    //RS-422 方向: 00=全双工 01=只接收 10=只发送
+    input   wire               uart_485_422_sel     ,    //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
     input   wire               rs232_clk_syc        ,    //同步时钟 
     input   wire               rs232_clk_syc_phase  ,    //同步时钟移动相位90°，使时钟边沿在数据中???
     input   wire               rs232_clk_asyc       ,    //异步时钟
@@ -155,7 +154,6 @@ module eth_rx_uart_tx#(  // 模块边界，接口与老源码保持一致
     );
      asy_uart_tx  asy_uart_tx_inst(  // 逻辑实现，行为与老源码等价
         .uart_485_422_sel(uart_485_422_sel),  // 端口映射，按老源码实例连接关系保留
-        .uart_422_dir    (uart_422_dir    ),  // 端口映射，按老源码实例连接关系保留
         .sys_clk         (rs232_clk_asyc   ),                  //asyc 100M
         .sys_rst_n       (rs232_rst_n_asyc ),  // 端口映射，按老源码实例连接关系保留
         .uart_config     (uart_config      ),                  //baud 115200
@@ -206,7 +204,6 @@ module eth_rx_uart_tx#(  // 模块边界，接口与老源码保持一致
     );
     stream_uart_tx stream_uart_tx_inst(  // 逻辑实现，行为与老源码等价
         .uart_485_422_sel(uart_485_422_sel),  // 端口映射，按老源码实例连接关系保留
-        .uart_422_dir    (uart_422_dir    ),  // 端口映射，按老源码实例连接关系保留
         .sys_clk               (rs232_clk_asyc)    ,  // 端口映射，按老源码实例连接关系保留
         .sys_rst_n             (rs232_rst_n_asyc)    ,  // 端口映射，按老源码实例连接关系保留
         .uart_config           (uart_config)    ,  // 端口映射，按老源码实例连接关系保留

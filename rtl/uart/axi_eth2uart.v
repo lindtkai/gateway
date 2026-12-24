@@ -115,8 +115,8 @@
      
       wire [31:0]                      send_byte_cnt           ;  // 计数器用于超时或帧间隔判决，溢出自然回绕
       wire [31:0]                      receive_byte_cnt        ;  // 计数器用于超时或帧间隔判决，溢出自然回绕
-      wire                                    uart_485_422_sel     ;   //1=RS-485 半双工  0=RS-422
-      wire  [1:0]                         uart_422_dir         ;   //RS-422 方向: 00=全双工 01=只接收 10=只发送
+      wire                                    uart_485_422_sel     ;   //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+
     
 // Instantiation of Axi Bus 接口 S_AXI
     axi_eth2uart_reg # (  // 逻辑实现，行为与老源码等价
@@ -160,8 +160,7 @@
         .syc_clk_cnt         (syc_clk_cnt            ),  // 端口映射，按老源码实例连接关系保留
         .send_byte_cnt       (send_byte_cnt          ),  // 端口映射，按老源码实例连接关系保留
         .receive_byte_cnt    (receive_byte_cnt       ),  // 端口映射，按老源码实例连接关系保留
-        .uart_485_422_sel    (uart_485_422_sel       ),  // 端口映射，按老源码实例连接关系保留
-        .uart_422_dir        (uart_422_dir           )  // 端口映射，按老源码实例连接关系保留
+        .uart_485_422_sel    (uart_485_422_sel       )  // 端口映射：0x58 bit0 模式选择（DEC-45）
         
     );
 
@@ -192,7 +191,7 @@
     )  
     eth_rx_uart_tx_inst(  // 逻辑实现，行为与老源码等价
         .uart_485_422_sel    (uart_485_422_sel       ),  // 端口映射，按老源码实例连接关系保留
-        .uart_422_dir        (uart_422_dir           ),  // 端口映射，按老源码实例连接关系保留
+
         .rs232_clk_syc       (tx_rs232_clk_syc       ),  // 端口映射，按老源码实例连接关系保留
         .rs232_clk_syc_phase (tx_rs232_clk_syc_phase ),  // 端口映射，按老源码实例连接关系保留
         .rs232_clk_asyc      (s_axi_aclk             ),  // 端口映射，按老源码实例连接关系保留
@@ -225,7 +224,7 @@
     
     uart_rx_eth_tx uart_rx_eth_tx_inst(  // 逻辑实现，行为与老源码等价
         .uart_485_422_sel(uart_485_422_sel),  // 端口映射，按老源码实例连接关系保留
-        .uart_422_dir    (uart_422_dir    ),  // 端口映射，按老源码实例连接关系保留
+
         .gmii_clk            (gmii_clk               ),  // 端口映射，按老源码实例连接关系保留
         .axis_aclk           (axis_aclk              ),  // 端口映射，按老源码实例连接关系保留
         .axis_rstn           (axis_rstn              ),  // 端口映射，按老源码实例连接关系保留

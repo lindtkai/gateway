@@ -23,8 +23,8 @@
 //      在本阶段仍沿用老源码例化，A1 适配改动阶段再按 DEC-43/44 逐项处理。
 //   4) 注释率阈值 70%（P-02），行尾注释说明信号用途与时序/复位理由。
 module asy_uart_rx(  // 模块边界，接口与老源码保持一致
-    input wire  uart_485_422_sel ,   //1=RS-485 半双工  0=RS-422(RX 侧暂不使用, 方向由 TX 侧的 uart_tx_enable/uart_rx_enable 控制)
-    input  wire [1:0]     uart_422_dir   ,   //RS-422 方向: 00=全双工 01=只接收 10=只发送(RX 侧暂不使用)
+    input wire  uart_485_422_sel ,   //1=RS-485 半双工  0=RS-422 全双工（DEC-45，移除 uart_422_dir）
+
     input  wire            sys_clk            ,  // 工作时钟，决定本模块时序推进节拍
     input  wire            rx_fifo_clk        ,  // 工作时钟，决定本模块时序推进节拍
     input  wire            sys_rst_n          ,  // 低有效复位，保证上电进入确定状态

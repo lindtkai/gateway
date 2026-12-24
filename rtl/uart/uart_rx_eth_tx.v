@@ -29,8 +29,7 @@ module uart_rx_eth_tx#(  // 模块边界，接口与老源码保持一致
         parameter integer C_PIF_TYPE_GMII_AXIS  = 0  // 参数常量，集中定义便于例化覆盖
 )
 (  // 逻辑实现，行为与老源码等价
-    input wire  uart_485_422_sel ,   //1=RS-485 半双工  0=RS-422
-    input  wire [1:0]       uart_422_dir   ,   //RS-422 方向: 00=全双工 01=只接收 10=只发送
+    input wire  uart_485_422_sel ,   //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
     input  wire              gmii_clk          ,  // 工作时钟，决定本模块时序推进节拍
     input  wire              gmii_rst          ,  // 端口声明，规范化阶段接口语义不变
     input  wire [31:0]       dst_ip            ,  // 以太网帧头字段，沿用老源码协议口径
@@ -115,7 +114,6 @@ module uart_rx_eth_tx#(  // 模块边界，接口与老源码保持一致
   //--------------------------------------------------------------------------------------------------------//    
 asy_uart_rx asy_uart_rx_inst(  // 逻辑实现，行为与老源码等价
     .uart_485_422_sel(uart_485_422_sel),  // 端口映射，按老源码实例连接关系保留
-    .uart_422_dir    (uart_422_dir    ),  // 端口映射，按老源码实例连接关系保留
         .sys_clk              (rx_clk_asyc              ) ,  // 端口映射，按老源码实例连接关系保留
         .rx_fifo_clk          (axis_aclk                 ) ,  // 端口映射，按老源码实例连接关系保留
         .sys_rst_n            (rs232_rst_n              ) ,  // 端口映射，按老源码实例连接关系保留

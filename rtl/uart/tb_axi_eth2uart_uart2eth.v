@@ -30,7 +30,7 @@
 //   1) AXI4-Lite 配置寄存器:
 //        - src_mac / dst_mac / src_ip / dst_ip / src_port / dst_port (随便配置)
 //        - uart_config = clocks_per_baud (波特率 115200 @ 100MHz => 868)
-//        - uart_422_dir = 00 (RS-422 全双工), uart_485_422_sel = 0
+//        - RS-422 固定全双工（DEC-45，无 uart_422_dir）, uart_485_422_sel = 0
 //   2) 通过 uart_rx 端口按 115200 波特率注入串口数据(LCM: 8N1)
 //   3) 在 m_axis 接口处抓取 UDP 以太网帧并打印, 做基本自检
 //////////////////////////////////////////////////////////////////////////////////
@@ -402,7 +402,6 @@ module tb_axi_eth2uart_uart2eth;  // 模块边界，接口与老源码保持一致
         axi_write(7'h34, 32'hC0A80132);  // 逻辑实现，行为与老源码等价
         // src_port (reg16, 0x38) = 5000
         axi_write(7'h38, 32'd5000);  // 逻辑实现，行为与老源码等价
-        // uart_422_dir (reg21, 0x54) = 00 全双工
         axi_write(7'h54, 32'd0);  // 逻辑实现，行为与老源码等价
         // uart_485_422_sel (reg22, 0x58) = 0 => RS-422
         axi_write(7'h58, 32'd0);  // 逻辑实现，行为与老源码等价
