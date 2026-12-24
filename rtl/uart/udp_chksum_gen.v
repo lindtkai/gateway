@@ -44,28 +44,28 @@ module udp_chksum_gen(
     clock & reset signals
     -----------------------------------------------------------------------------------
     */
-    input  wire         gmii_clk,
-    input  wire         gmii_rst_n,
+    input  wire         gmii_clk       ,
+    input  wire         gmii_rst_n     ,
     //-----------------------------------------------------------------------------------
-	input  wire         udp_chksum_en_i,
-	input  wire  [15:0] udp_data_i,
-	input  wire         udp_data_en_i,
-	input  wire         udp_init_i,
-	input  wire         udp_chksum_rd_i,
-	output wire  [15:0] udp_chksum_o
+    input  wire         udp_chksum_en_i,
+    input  wire  [15:0] udp_data_i     ,
+    input  wire         udp_data_en_i  ,
+    input  wire         udp_init_i     ,
+    input  wire         udp_chksum_rd_i,
+    output wire  [15:0] udp_chksum_o
 );
 
 reg  [31:0] udp_chksum_reg1;
-wire [16:0] udp_chksum_reg2;  //第一次折叠(保留进位)
-wire [15:0] udp_chksum_reg3;  //第二次折叠: 进位回加, 标准反码求和
+wire [16:0] udp_chksum_reg2;   //第一次折叠(保留进位)
+wire [15:0] udp_chksum_reg3;   //第二次折叠: 进位回加, 标准反码求和
 
 always @(posedge gmii_clk)begin
-    if(!gmii_rst_n)
-    udp_chksum_reg1  <= 32'h0;
-    else if(udp_init_i == 1'b1 || udp_chksum_rd_i)
-	udp_chksum_reg1 <= 32'h0;
-    else if(udp_data_en_i == 1'b1 && udp_chksum_en_i == 1'b1)
-    udp_chksum_reg1  <= udp_chksum_reg1 + udp_data_i;
+    if (!gmii_rst_n)
+    udp_chksum_reg1 <= 32'h0;
+    else if (udp_init_i == 1'b1 || udp_chksum_rd_i)
+    udp_chksum_reg1 <= 32'h0;
+    else if (udp_data_en_i == 1'b1 && udp_chksum_en_i == 1'b1)
+    udp_chksum_reg1 <= udp_chksum_reg1 + udp_data_i;
 end
 
     //16bit 反码求和: 高16位与低16位相加后, 必须把产生的进位回加到低16位

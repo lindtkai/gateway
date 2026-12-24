@@ -32,11 +32,11 @@ A1 的同步/异步选择改为 axi_eth2uart.v 的编译期 parameter C_SYNC_MODE，不走运行时
 `timescale 1ns / 1ps
 
 module clk_generator(
-    input  wire         sys_clk,
-    input  wire         reset_n,
-    output wire         clk_syc,
+    input  wire         sys_clk      ,
+    input  wire         reset_n      ,
+    output wire         clk_syc      ,
     output wire         clk_syc_phase,
-    output reg          resset_syc,
+    output reg          resset_syc   ,
     input  wire  [31:0] syc_clk_cnt
 
     );
@@ -48,84 +48,72 @@ module clk_generator(
     reg  [31:0] reset_cnt;
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n ==1'b0)begin
-            clk_phase_cnt    <= 32'd0 ;
-        end
-        else if(clk_phase_cnt  == syc_clk_cnt)begin
-            clk_phase_cnt    <= 32'd0;
-        end
-        else begin
-            clk_phase_cnt    <= clk_phase_cnt   + 32'd1;
+        if (reset_n == 1'b0)begin
+            clk_phase_cnt <= 32'd0;
+end else if (clk_phase_cnt == syc_clk_cnt)begin
+            clk_phase_cnt <= 32'd0;
+end else begin
+            clk_phase_cnt <= clk_phase_cnt + 32'd1;
         end
     end
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n ==1'b0)begin
-            clk_cnt    <= syc_clk_cnt>>1 ;
-        end
-        else if(clk_cnt  == syc_clk_cnt)begin
-            clk_cnt    <= 32'd0;
-        end
-        else begin
-            clk_cnt    <= clk_cnt   + 32'd1;
+        if (reset_n == 1'b0)begin
+            clk_cnt <= syc_clk_cnt >> 1;
+end else if (clk_cnt == syc_clk_cnt)begin
+            clk_cnt <= 32'd0;
+end else begin
+            clk_cnt <= clk_cnt + 32'd1;
         end
     end
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n == 1'b0)begin
-            clk_syc_phase1   <= 0;
-        end
-        else if(clk_phase_cnt  == syc_clk_cnt)begin
-            clk_syc_phase1   <= ~clk_syc_phase1;
-        end
-        else begin
-            clk_syc_phase1  <= clk_syc_phase1;
+        if (reset_n == 1'b0)begin
+            clk_syc_phase1 <= 0;
+end else if (clk_phase_cnt == syc_clk_cnt)begin
+            clk_syc_phase1 <= ~clk_syc_phase1;
+end else begin
+            clk_syc_phase1 <= clk_syc_phase1;
         end
     end
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n == 1'b0)begin
-            clk_syc1   <= 0;
-        end
-        else if(clk_cnt  == syc_clk_cnt)begin
-            clk_syc1   <= ~clk_syc1;
-        end
-        else begin
-            clk_syc1  <= clk_syc1;
+        if (reset_n == 1'b0)begin
+            clk_syc1 <= 0;
+end else if (clk_cnt == syc_clk_cnt)begin
+            clk_syc1 <= ~clk_syc1;
+end else begin
+            clk_syc1 <= clk_syc1;
         end
     end
 
         BUFG BUFG_inst1 (
-        .O ( clk_syc  ),         // 1-bit output: Clock output
-        .I ( clk_syc1 )          // 1-bit input: Clock input
+        .O (clk_syc),  // 1-bit output: Clock output
+        .I (clk_syc1)   // 1-bit input: Clock input
     );
 
     BUFG BUFG_inst2 (
-        .O ( clk_syc_phase  ),         // 1-bit output: Clock output
-        .I ( clk_syc_phase1 )          // 1-bit input: Clock input
+        .O (clk_syc_phase),  // 1-bit output: Clock output
+        .I (clk_syc_phase1)   // 1-bit input: Clock input
     );
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n ==1'b0)begin
-            reset_cnt    <= 32'd0 ;
-        end
-        else if(reset_cnt  == 32'd20 -32'd1)begin
-            reset_cnt    <= reset_cnt;
-        end
-        else begin
-            reset_cnt    <= reset_cnt   + 32'd1;
+        if (reset_n == 1'b0)begin
+            reset_cnt <= 32'd0;
+end else if (reset_cnt == 32'd20 - 32'd1)begin
+            reset_cnt <= reset_cnt;
+end else begin
+            reset_cnt <= reset_cnt + 32'd1;
         end
     end
 
     always @(posedge sys_clk or negedge reset_n)begin
-        if(reset_n ==1'b0)begin
-            resset_syc    <= 1'd0 ;
-        end
-        else if(reset_cnt  == 32'd20 -32'd1)begin
-            resset_syc    <= 1'd1;
-        end
-        else begin
-            resset_syc    <= resset_syc;
+        if (reset_n == 1'b0)begin
+            resset_syc <= 1'd0;
+end else if (reset_cnt == 32'd20 - 32'd1)begin
+            resset_syc <= 1'd1;
+end else begin
+            resset_syc <= resset_syc;
         end
     end
 

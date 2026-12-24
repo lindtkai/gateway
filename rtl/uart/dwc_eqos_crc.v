@@ -60,7 +60,7 @@ This module generates a 32 bit CRC for the 8-bit data and also indicates
 `include "../DWC_ether_qos_cc_constants.v"
 */
 module dwc_eqos_crc (
-					 clk_crc_i,
+                     clk_crc_i,
                     rst_clk_crc_n,
                     data,
                     data_valid,
@@ -69,76 +69,74 @@ module dwc_eqos_crc (
                     crc
                     );
 
-    input                          clk_crc_i;         // 2.5/25/125 MHz Rx clock.
-    input                          rst_clk_crc_n;     // Sync reset.
-    input [7:0]                    data;              // Data for crc computation.
-    input                          data_valid;        // Data enable.
-    input                          reset_crc;         // Reset crc.
-    output                         crc_match;         // Indicates if there is a CRC match
-    output [31:0]                  crc;               // Output of CRC reg.
+    input clk_crc_i;   // 2.5/25/125 MHz Rx clock.
+    input rst_clk_crc_n;   // Sync reset.
+    input [7:0] data;   // Data for crc computation.
+    input data_valid;   // Data enable.
+    input reset_crc;   // Reset crc.
+    output crc_match;   // Indicates if there is a CRC match
+    output [31:0] crc;   // Output of CRC reg.
 
     // Parameter declaration  IS_MCRC value of  0 for normal_crc, 1 for mCRC used in pfr
-parameter IS_MCRC   =  0;
+parameter  IS_MCRC = 0;
 
     // Register and wire declarations.
-    reg  [31:0] crc_reg;    // Stores the partially computed CRC.
+    reg [31:0] crc_reg;   // Stores the partially computed CRC.
     wire [31:0] next_crc;   // Combinatorial next CRC generation
-    wire        crc_match;
+    wire  crc_match;
 
     // Register tp store the current calculated next CRC.
     always @(posedge clk_crc_i or negedge rst_clk_crc_n) begin
     if (!rst_clk_crc_n) begin
         crc_reg <= 32'hFFFFFFFF;
-    end
-    else
+end else
         if (reset_crc) begin
         crc_reg <= 32'hFFFFFFFF;
-        end
-        else if (data_valid) begin
+end else if (data_valid) begin
         crc_reg <= next_crc;
         end
     end
 
     // Combinatorial next CRC generation
 
-    assign next_crc[0]  = crc_reg[30] ^ data[1] ^ crc_reg[24] ^ data[7];
+    assign next_crc[0] = crc_reg[30] ^ data[1] ^ crc_reg[24] ^ data[7];
 
-    assign next_crc[1]  = data[6] ^ data[7] ^ data[0] ^ crc_reg[30] ^
+    assign next_crc[1] = data[6] ^ data[7] ^ data[0] ^ crc_reg[30] ^
                         crc_reg[31] ^ data[1] ^ crc_reg[24] ^ crc_reg[25];
 
-    assign next_crc[2]  = crc_reg[26] ^ data[5] ^ data[6] ^ data[7] ^
+    assign next_crc[2] = crc_reg[26] ^ data[5] ^ data[6] ^ data[7] ^
                         crc_reg[30] ^ data[0] ^ data[1] ^ crc_reg[31] ^
                         crc_reg[24] ^ crc_reg[25];
 
-    assign next_crc[3]  = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
+    assign next_crc[3] = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
                         data[6] ^ data[0] ^ crc_reg[31] ^ crc_reg[25];
 
-    assign next_crc[4]  = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
+    assign next_crc[4] = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
                         crc_reg[28] ^ data[7] ^ crc_reg[30] ^ data[1] ^
                         crc_reg[24] ^ data[3];
 
-    assign next_crc[5]  = data[4] ^ crc_reg[27] ^ data[6] ^ crc_reg[28] ^
+    assign next_crc[5] = data[4] ^ crc_reg[27] ^ data[6] ^ crc_reg[28] ^
                         data[7] ^ crc_reg[29] ^ crc_reg[30] ^ data[0] ^ data[1] ^
                         crc_reg[31] ^ data[2] ^ crc_reg[24] ^ data[3] ^
                         crc_reg[25];
 
-    assign next_crc[6]  = crc_reg[26] ^ data[5] ^ data[6] ^ crc_reg[28] ^
+    assign next_crc[6] = crc_reg[26] ^ data[5] ^ data[6] ^ crc_reg[28] ^
                         crc_reg[29] ^ data[0] ^ crc_reg[30] ^ crc_reg[31] ^
                         data[1] ^ data[2] ^ data[3] ^ crc_reg[25];
 
-    assign next_crc[7]  = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
+    assign next_crc[7] = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
                         data[7] ^ crc_reg[29] ^ data[0] ^ crc_reg[31] ^
                         data[2] ^ crc_reg[24];
 
-    assign next_crc[8]  = data[4] ^ crc_reg[27] ^ data[6] ^ crc_reg[28] ^
-                        data[7] ^ crc_reg[24] ^ crc_reg[0]  ^ data[3] ^
+    assign next_crc[8] = data[4] ^ crc_reg[27] ^ data[6] ^ crc_reg[28] ^
+                        data[7] ^ crc_reg[24] ^ crc_reg[0] ^ data[3] ^
                         crc_reg[25];
 
-    assign next_crc[9]  = crc_reg[26] ^ data[5] ^ data[6] ^ crc_reg[28] ^
+    assign next_crc[9] = crc_reg[26] ^ data[5] ^ data[6] ^ crc_reg[28] ^
                         crc_reg[29] ^ data[2] ^ data[3] ^ crc_reg[25] ^
                         crc_reg[1];
 
-    assign next_crc[10] = data[4] ^ crc_reg[26] ^ crc_reg[2]  ^ data[5] ^
+    assign next_crc[10] = data[4] ^ crc_reg[26] ^ crc_reg[2] ^ data[5] ^
                         crc_reg[27] ^ data[7] ^ crc_reg[29] ^ data[2] ^
                         crc_reg[24];
 
@@ -147,18 +145,18 @@ parameter IS_MCRC   =  0;
                         crc_reg[25];
 
     assign next_crc[12] = crc_reg[26] ^ data[5] ^ data[6] ^ crc_reg[28] ^
-                        data[7] ^ crc_reg[4]  ^ crc_reg[29] ^ crc_reg[30] ^
+                        data[7] ^ crc_reg[4] ^ crc_reg[29] ^ crc_reg[30] ^
                         data[1] ^ data[2] ^ crc_reg[24] ^ data[3] ^
                         crc_reg[25];
 
     assign next_crc[13] = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
                         data[6] ^ crc_reg[29] ^ data[0] ^ crc_reg[30] ^
-                        crc_reg[5]  ^ crc_reg[31] ^ data[1] ^ data[2] ^
+                        crc_reg[5] ^ crc_reg[31] ^ data[1] ^ data[2] ^
                         crc_reg[25];
 
     assign next_crc[14] = data[4] ^ crc_reg[26] ^ data[5] ^ crc_reg[27] ^
                         crc_reg[28] ^ crc_reg[30] ^ data[0] ^ data[1] ^
-                        crc_reg[31] ^ crc_reg[6]  ^ data[3];
+                        crc_reg[31] ^ crc_reg[6] ^ data[3];
 
     assign next_crc[15] = data[4] ^ crc_reg[27] ^ crc_reg[28] ^ crc_reg[29] ^
                         data[0] ^ crc_reg[31] ^ data[2] ^ crc_reg[7] ^
@@ -167,7 +165,7 @@ parameter IS_MCRC   =  0;
     assign next_crc[16] = crc_reg[28] ^ data[7] ^ crc_reg[29] ^ data[2] ^
                         crc_reg[24] ^ data[3] ^ crc_reg[8];
 
-    assign next_crc[17] = crc_reg[9]  ^ data[6] ^ crc_reg[29] ^ crc_reg[30] ^
+    assign next_crc[17] = crc_reg[9] ^ data[6] ^ crc_reg[29] ^ crc_reg[30] ^
                         data[1] ^ data[2] ^ crc_reg[25];
 
     assign next_crc[18] = crc_reg[26] ^ data[5] ^ crc_reg[10] ^ crc_reg[30] ^
@@ -212,7 +210,7 @@ parameter IS_MCRC   =  0;
 
     // CRC match for RPE status
 generate
-    if(IS_MCRC  == 0)  begin : orig_inst
+    if (IS_MCRC == 0) begin : orig_inst
 
     assign crc_match = (crc_reg == 32'hc704dd7b);
 
@@ -220,7 +218,7 @@ generate
 endgenerate
 
 generate
-    if(IS_MCRC  == 1)  begin : mcrc_inst
+    if (IS_MCRC == 1) begin : mcrc_inst
     // mCRC XOR with 32'h0000FFFF hence a new value
         assign crc_match =
                                 (crc_reg == 32'hff48647d);

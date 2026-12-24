@@ -32,41 +32,41 @@ v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功
 ==============================================================================
 */
 module eth_tx_ifs(
-    input  wire         gmii_clk,
-    input  wire         gmii_rst_n,
+    input  wire         gmii_clk          ,
+    input  wire         gmii_rst_n        ,
     //-----------------------------------------------------------------------------------
     input  wire         eth_tx_count_clr_i,
-    output reg   [31:0] eth_tx_count_o,
+    output reg   [31:0] eth_tx_count_o    ,
     /*
     -----------------------------------------------------------------------------------
     eth_gen model signals
     -----------------------------------------------------------------------------------
     */
-	input  wire  [7:0]  eth_data_i,
-	input  wire  [10:0] eth_info_i,
-	input  wire         wr_en_i,
-	input  wire         tx_start,
-	output wire         eth_tx_fifo_empty,
-	output reg          udp_chksum_rd_o,
-	input  wire  [15:0] udp_chksum_i,
+    input  wire  [7:0]  eth_data_i        ,
+    input  wire  [10:0] eth_info_i        ,
+    input  wire         wr_en_i           ,
+    input  wire         tx_start          ,
+    output wire         eth_tx_fifo_empty ,
+    output reg          udp_chksum_rd_o   ,
+    input  wire  [15:0] udp_chksum_i      ,
     /*
     -----------------------------------------------------------------------------------
     mtsn
     -----------------------------------------------------------------------------------
     */
-    output reg   [7:0]  gmii_txd_o,
+    output reg   [7:0]  gmii_txd_o        ,
     output reg          gmii_txd_dv_o
 
 );
 
-parameter       UDP_CHKSUM_INDEX     = 40 + 8;
-parameter       ETH_FRAME_INTERVAL   = 12;
-parameter       DATA_FIFO_DATA_WIDTH = 8;
-parameter       INFO_FIFO_DATA_WIDTH = 8;
+parameter  UDP_CHKSUM_INDEX     = 40 + 8;
+parameter  ETH_FRAME_INTERVAL   = 12;
+parameter  DATA_FIFO_DATA_WIDTH = 8;
+parameter  INFO_FIFO_DATA_WIDTH = 8;
 
-localparam [3:0] ETHTX_IDLE           = 4'd0;  // 空闲，等待发送启动
-localparam [3:0] ETHTX_TRANS          = 4'd1;  // 逐字节发送 GMII 数据
-localparam [3:0] ETHTX_END            = 4'd2;  // 帧尾处理，释放发送占用
+localparam [3:0] ETHTX_IDLE = 4'd0;   // 空闲，等待发送启动
+localparam [3:0] ETHTX_TRANS = 4'd1;   // 逐字节发送 GMII 数据
+localparam [3:0] ETHTX_END = 4'd2;   // 帧尾处理，释放发送占用
 
 wire  ethrx_condition_idle2trans;
 wire  ethrx_condition_trans2end;
@@ -89,38 +89,36 @@ reg  [47:0] d_mac_reg;
 reg  [47:0] s_mac_reg;
 wire        data_fifo_rd_en;
 wire [31:0] gmii_crc;
-wire [15:0] CRC_CHKSUM_INDEX;
+wire [15:0] crc_chksum_index;
 wire [7:0]  tx_data_out;
 
-assign CRC_CHKSUM_INDEX  = (rs232_leng_reg>18) ? 8 + 42 + rs232_leng_reg : 8 + 60;
+assign crc_chksum_index = (rs232_leng_reg > 18) ? 8 + 42 + rs232_leng_reg : 8 + 60;
 
-assign ethrx_condition_trans2end = (eth_tx_cnt==8 + 42 + 4 + rs232_leng_reg - 1 && rs232_leng_reg > 18 || eth_tx_cnt==8 + 60 + 4 - 1 && rs232_leng_reg<=18) ? 1 : 0;
+assign ethrx_condition_trans2end = (eth_tx_cnt == 8 + 42 + 4 + rs232_leng_reg - 1 && rs232_leng_reg > 18 || eth_tx_cnt == 8 + 60 + 4 - 1 && rs232_leng_reg <= 18) ? 1 : 0;
 assign ethrx_condition_end2idle  = (ethtx_end_cnt == ETH_FRAME_INTERVAL);
 
 always @(posedge gmii_clk) begin
-    if(!gmii_rst_n)begin
-    ethtx_end_cnt  <= 8'h0;
-    end
-    else begin
-    if(ethtx_cur_state == ETHTX_END)begin
-        if(ethtx_end_cnt == ETH_FRAME_INTERVAL)
-        ethtx_end_cnt  <= ethtx_end_cnt;
+    if (!gmii_rst_n)begin
+    ethtx_end_cnt <= 8'h0;
+end else begin
+    if (ethtx_cur_state == ETHTX_END)begin
+        if (ethtx_end_cnt == ETH_FRAME_INTERVAL)
+        ethtx_end_cnt <= ethtx_end_cnt;
         else
-        ethtx_end_cnt  <= ethtx_end_cnt + 1'b1;
-    end
-    else begin
-        ethtx_end_cnt  <= 8'h0;
+        ethtx_end_cnt <= ethtx_end_cnt + 1'b1;
+end else begin
+        ethtx_end_cnt <= 8'h0;
     end
     end
 end
 
 always @(posedge gmii_clk)begin
-    if(!gmii_rst_n)
+    if (!gmii_rst_n)
     rs232_leng_reg <= 16'd0;
-    else if(ethtx_cur_state==ETHTX_END)
+    else if (ethtx_cur_state == ETHTX_END)
     rs232_leng_reg <= 16'd0;
-    else if(tx_start==1)
-    rs232_leng_reg =  eth_info_i;
+    else if (tx_start == 1)
+    rs232_leng_reg = eth_info_i;
 end
 
     // FSM 第 ① 段：状态寄存器，低有效复位回安全态 ETHTX_IDLE（§11.1）
@@ -138,42 +136,39 @@ end
     always @(*) begin
         ethtx_nxt_state = ETHTX_IDLE;
         case (ethtx_cur_state)
-            ETHTX_IDLE     : if (tx_start == 1)                ethtx_nxt_state = ETHTX_TRANS;
-            ETHTX_TRANS    : if (ethrx_condition_trans2end)    ethtx_nxt_state = ETHTX_END;
-        ETHTX_END      : if (ethrx_condition_end2idle) ethtx_nxt_state = ETHTX_IDLE;
-            default        : ethtx_nxt_state = ETHTX_IDLE;
+            ETHTX_IDLE : if (tx_start == 1) ethtx_nxt_state = ETHTX_TRANS;
+            ETHTX_TRANS : if (ethrx_condition_trans2end) ethtx_nxt_state = ETHTX_END;
+        ETHTX_END : if (ethrx_condition_end2idle) ethtx_nxt_state = ETHTX_IDLE;
+            default : ethtx_nxt_state = ETHTX_IDLE;
         endcase
     end
 
-always @(posedge gmii_clk)
-begin
-    if(!gmii_rst_n)begin
-    eth_tx_cnt  <= 16'd0;
-    end
-    else begin
-    if(ethtx_cur_state==ETHTX_IDLE)
-	  eth_tx_cnt  <= 16'd0;
-    else if(ethtx_cur_state==ETHTX_TRANS)
-        eth_tx_cnt  <= eth_tx_cnt + 1;
+always @(posedge gmii_clk) begin
+    if (!gmii_rst_n)begin
+    eth_tx_cnt <= 16'd0;
+end else begin
+    if (ethtx_cur_state == ETHTX_IDLE)
+      eth_tx_cnt <= 16'd0;
+    else if (ethtx_cur_state == ETHTX_TRANS)
+        eth_tx_cnt <= eth_tx_cnt + 1;
     else
-        eth_tx_cnt  <= eth_tx_cnt;
+        eth_tx_cnt <= eth_tx_cnt;
     end
 end
 
-assign data_fifo_rd_en = (ethtx_cur_state == ETHTX_TRANS && eth_tx_fifo_empty==0) ?  1 : 0;
+assign data_fifo_rd_en = (ethtx_cur_state == ETHTX_TRANS && eth_tx_fifo_empty == 0) ? 1 : 0;
 
 always @(posedge gmii_clk) begin
-    if(!gmii_rst_n) begin
+    if (!gmii_rst_n) begin
     udp_chksum_rd_o <= 1'b0;
-    end
-    else begin
-    if(ethtx_cur_state == ETHTX_TRANS)begin
+end else begin
+    if (ethtx_cur_state == ETHTX_TRANS)begin
         case (eth_tx_cnt)
-        UDP_CHKSUM_INDEX+0: begin
+        UDP_CHKSUM_INDEX + 0: begin
             udp_chksum_rd_o <= 1'b1;
         end
 
-        UDP_CHKSUM_INDEX+1: begin
+        UDP_CHKSUM_INDEX + 1: begin
             udp_chksum_rd_o <= 1'b1;
         end
 
@@ -181,42 +176,38 @@ always @(posedge gmii_clk) begin
             udp_chksum_rd_o <= 1'b0;
         end
         endcase
-    end
-    else begin
+end else begin
         udp_chksum_rd_o <= 1'b0;
     end
     end
 end
 
-always @(posedge gmii_clk)
-begin
-    if(!gmii_rst_n) begin
-    gmii_txd_dv      <= 1'b0;
-    gmii_txd        <= 8'h0;
-    end
-    else begin
+always @(posedge gmii_clk) begin
+    if (!gmii_rst_n) begin
+    gmii_txd_dv <= 1'b0;
+    gmii_txd <= 8'h0;
+end else begin
     if (ethtx_cur_state == ETHTX_TRANS)begin
         case (eth_tx_cnt)
         UDP_CHKSUM_INDEX : begin
-            gmii_txd_dv      <= 1'b1;
-            gmii_txd        <= udp_chksum_i[15:8];
+            gmii_txd_dv <= 1'b1;
+            gmii_txd <= udp_chksum_i[15:8];
         end
 
-        UDP_CHKSUM_INDEX+1'h1: begin
-            gmii_txd_dv      <= 1'b1;
-            gmii_txd        <= udp_chksum_i[7:0];
+        UDP_CHKSUM_INDEX + 1'h1: begin
+            gmii_txd_dv <= 1'b1;
+            gmii_txd <= udp_chksum_i[7:0];
         end
 
         default : begin
-            gmii_txd_dv      <= 1'b1;
-            gmii_txd        <= tx_data_out;
+            gmii_txd_dv <= 1'b1;
+            gmii_txd <= tx_data_out;
         end
 
         endcase
-    end
-    else begin
-        gmii_txd_dv      <= 1'b0;
-        gmii_txd        <= 8'h0;
+end else begin
+        gmii_txd_dv <= 1'b0;
+        gmii_txd <= 8'h0;
     end
     end
 end
@@ -225,10 +216,10 @@ end
     8 bit gmii to 64 bit stream count add by huanghao
     //axi_stream add by huanghao
             UDP_CHKSUM_INDEX + 1:m_axis_tdata_reg <= {m_axis_tdata_reg[55:0],udp_chksum_i[7:0]};
-            CRC_CHKSUM_INDEX+1:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [7:0]}  ;
-            CRC_CHKSUM_INDEX+2:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [15:8]} ;
-            CRC_CHKSUM_INDEX+3:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [23:16]};
-            CRC_CHKSUM_INDEX+4:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [31:24]};
+            crc_chksum_index+1:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [7:0]}  ;
+            crc_chksum_index+2:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [15:8]} ;
+            crc_chksum_index+3:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [23:16]};
+            crc_chksum_index+4:  m_axis_tdata     <= {m_axis_tdata[55:0],gmii_crc [31:24]};
     //wait for ready
     */
 
@@ -236,30 +227,28 @@ end
 
     // //srcMac,srcMac_en
 
-always @(posedge gmii_clk)
-begin
-    if(!gmii_rst_n) begin
-    gmii_crc_en      <= 1'b0;
-    reset_crc        <= 1'b0;
-    end
-    else begin
-    if(ethtx_cur_state == ETHTX_TRANS)begin
+always @(posedge gmii_clk) begin
+    if (!gmii_rst_n) begin
+    gmii_crc_en <= 1'b0;
+    reset_crc <= 1'b0;
+end else begin
+    if (ethtx_cur_state == ETHTX_TRANS)begin
         case (eth_tx_cnt)
-        0:  begin
-            gmii_crc_en      <= 1'b0;
-            reset_crc        <= 1'b1;
+        0: begin
+            gmii_crc_en <= 1'b0;
+            reset_crc <= 1'b1;
         end
-        1:  begin
-            gmii_crc_en      <= 1'b0;
-            reset_crc        <= 1'b0;
+        1: begin
+            gmii_crc_en <= 1'b0;
+            reset_crc <= 1'b0;
         end
-        8:  begin
-            gmii_crc_en      <= 1'b1;
-            reset_crc        <= 1'b0;
+        8: begin
+            gmii_crc_en <= 1'b1;
+            reset_crc <= 1'b0;
         end
-        CRC_CHKSUM_INDEX:  begin
-            gmii_crc_en      <= 1'b0;
-            reset_crc        <= 1'b0;
+        crc_chksum_index: begin
+            gmii_crc_en <= 1'b0;
+            reset_crc <= 1'b0;
         end
         endcase
     end
@@ -267,31 +256,30 @@ begin
 end
 
 always @(posedge gmii_clk) begin
-    if(!gmii_rst_n)
+    if (!gmii_rst_n)
     gmii_txd_dv_o <= 1'b0;
     else
     gmii_txd_dv_o <= gmii_txd_dv;
 end
 
 always @(posedge gmii_clk) begin
-    if(!gmii_rst_n)
+    if (!gmii_rst_n)
     ethtx_cur_state_dly1 <= 8'h0;
     else
-    ethtx_cur_state_dly1  <= ethtx_cur_state;
+    ethtx_cur_state_dly1 <= ethtx_cur_state;
 end
 
 always @(posedge gmii_clk)begin
-    if(!gmii_rst_n) begin
-    gmii_txd_o        <= 8'h0;
-    end
-    else begin
-    if(ethtx_cur_state_dly1 == ETHTX_TRANS)begin
+    if (!gmii_rst_n) begin
+    gmii_txd_o <= 8'h0;
+end else begin
+    if (ethtx_cur_state_dly1 == ETHTX_TRANS)begin
         case (eth_tx_cnt)
-        CRC_CHKSUM_INDEX+1:  gmii_txd_o     <= gmii_crc [7:0]  ;
-        CRC_CHKSUM_INDEX+2:  gmii_txd_o     <= gmii_crc [15:8] ;
-        CRC_CHKSUM_INDEX+3:  gmii_txd_o     <= gmii_crc [23:16];
-        CRC_CHKSUM_INDEX+4:  gmii_txd_o     <= gmii_crc [31:24];
-        default           :  gmii_txd_o     <= gmii_txd        ;
+        crc_chksum_index + 1: gmii_txd_o <= gmii_crc [7:0];
+        crc_chksum_index + 2: gmii_txd_o <= gmii_crc [15:8];
+        crc_chksum_index + 3: gmii_txd_o <= gmii_crc [23:16];
+        crc_chksum_index + 4: gmii_txd_o <= gmii_crc [31:24];
+        default : gmii_txd_o <= gmii_txd;
         endcase
     end
     end
@@ -299,36 +287,35 @@ end
 
 dwc_eqos_crc crc_gen_1g_inst
 (
-    .clk_crc_i     ( gmii_clk    ),        //: in  标准逻辑;       --! Rising edge active clock
-    .rst_clk_crc_n ( gmii_rst_n  ),        //: in  标准逻辑;
-    .data          ( gmii_txd    ),        //: in  std_logic_vector(7 downto 0);  --! Input data
-    .data_valid    ( gmii_crc_en ),        //: in  标准逻辑;       --! Input data valid
-    .reset_crc     ( reset_crc   ),
-    .crc           ( gmii_crc    )         //: out std_logic_vector(31 downto 0)                                                         --! Calculated CRC
+    .clk_crc_i (gmii_clk),  //: in  标准逻辑;       --! Rising edge active clock
+    .rst_clk_crc_n (gmii_rst_n),  //: in  标准逻辑;
+    .data (gmii_txd),  //: in  std_logic_vector(7 downto 0);  --! Input data
+    .data_valid (gmii_crc_en),  //: in  标准逻辑;       --! Input data valid
+    .reset_crc (reset_crc),
+    .crc (gmii_crc)   //: out std_logic_vector(31 downto 0)                                                         --! Calculated CRC
 );
 
 always @(posedge gmii_clk) begin
-    if(!gmii_rst_n)begin
-    eth_tx_count_o  <= 32'h0;
-    end
-    else begin
-    if(eth_tx_count_clr_i==1)
-        eth_tx_count_o  <= 32'h0;
+    if (!gmii_rst_n)begin
+    eth_tx_count_o <= 32'h0;
+end else begin
+    if (eth_tx_count_clr_i == 1)
+        eth_tx_count_o <= 32'h0;
     // 帧尾态计数一帧：老源码此处误写 END && IDLE 恒假条件，已修正为 END（§14.3）
-    else if(ethtx_cur_state == ETHTX_END)
-        eth_tx_count_o  <= eth_tx_count_o + 1'b1;
+    else if (ethtx_cur_state == ETHTX_END)
+        eth_tx_count_o <= eth_tx_count_o + 1'b1;
     end
 end
 
-eth_tx_fifo  u_eth_tx_fifo(
-    .clk   ( gmii_clk          ),
-    .rst   ( !gmii_rst_n       ),
-    .din   ( eth_data_i        ),
-    .wr_en ( wr_en_i           ),
-    .rd_en ( data_fifo_rd_en   ),
-    .dout  ( tx_data_out       ),
-    .full  (                   ),
-    .empty ( eth_tx_fifo_empty )
+eth_tx_fifo u_eth_tx_fifo(
+    .clk   (gmii_clk),
+    .rst   (!gmii_rst_n),
+    .din   (eth_data_i),
+    .wr_en (wr_en_i),
+    .rd_en (data_fifo_rd_en),
+    .dout  (tx_data_out),
+    .full  (),
+    .empty (eth_tx_fifo_empty)
 );
 
 endmodule

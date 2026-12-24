@@ -30,19 +30,19 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
 module frame_tx_asyc(
-    input  wire         clk,
-    input  wire         rst,
+    input  wire         clk              ,
+    input  wire         rst              ,
     //read_fifo_length
     input  wire         length_fifo_empty,
     output reg          length_fifo_rd_en,
-    input  wire  [10:0] length_fifo_data,
+    input  wire  [10:0] length_fifo_data ,
     //read_data_fifo
-    output wire         rs232_fifo_clk,
-    input  wire         rdata_fifo_empty,
-    output reg          rdata_fifo_rd_en,
-    input  wire  [7:0]  rdata_fifo_data,
-    output reg   [7:0]  wirte_data_asyc,
-    output reg          wirte_wen_asyc,
+    output wire         rs232_fifo_clk   ,
+    input  wire         rdata_fifo_empty ,
+    output reg          rdata_fifo_rd_en ,
+    input  wire  [7:0]  rdata_fifo_data  ,
+    output reg   [7:0]  wirte_data_asyc  ,
+    output reg          wirte_wen_asyc   ,
     input  wire         tx_finish_asyc
 
     );
@@ -89,10 +89,10 @@ module frame_tx_asyc(
     assgin output clk
     -------------------------------------//
     */
-    assign  rs232_fifo_clk   =   clk;
+    assign rs232_fifo_clk = clk;
     //------------first duan--------------//
     always @(posedge clk) begin
-        if( rst==HIGHT ) begin
+        if (rst == HIGHT) begin
             current_state <= STATE_IDLE;
         end else begin
             current_state <= nxt_state;
@@ -101,62 +101,56 @@ module frame_tx_asyc(
 
     //------------second duan------------//
     always @(*) begin
-        case(current_state)
+        case (current_state)
             STATE_IDLE:begin
-                if(rst == 1'b0)begin
+                if (rst == 1'b0)begin
                     nxt_state = STATE_READ_LENGTH;
-                end
-                else begin
+end else begin
                     nxt_state = STATE_IDLE;
                 end
             end
 
             STATE_READ_LENGTH:begin
-                if(length_fifo_empty   == 1'b0)begin
+                if (length_fifo_empty == 1'b0)begin
                     nxt_state = STATE_READ_DATA;
-                end
-                else begin
+end else begin
                     nxt_state = STATE_READ_LENGTH;
                 end
             end
 
             STATE_READ_DATA:begin
-                if(rdata_fifo_empty  == 1'b0)begin
-                    nxt_state  = STATE_DATA_DELAY;
-                end
-                else begin
-                    nxt_state  = STATE_READ_DATA;
+                if (rdata_fifo_empty == 1'b0)begin
+                    nxt_state = STATE_DATA_DELAY;
+end else begin
+                    nxt_state = STATE_READ_DATA;
                 end
             end
 
             STATE_DATA_DELAY:begin
-                if(done_data2crc  == 1'b1)begin
-                    nxt_state  = STATE_SAVE_FIFO;
-                end
-                else begin
-                    nxt_state  = STATE_DATA_DELAY;
+                if (done_data2crc == 1'b1)begin
+                    nxt_state = STATE_SAVE_FIFO;
+end else begin
+                    nxt_state = STATE_DATA_DELAY;
                 end
             end
 
             STATE_SAVE_FIFO:begin
-                    nxt_state  = STATE_CHOOSE;
+                    nxt_state = STATE_CHOOSE;
             end
 
             STATE_CHOOSE:begin
-                if(length_count ==length_fifo_data)begin
-                    nxt_state   =   STATE_OUPUT_SIGNAL;
-                end
-                else begin
-                    nxt_state   =  STATE_READ_DATA;
+                if (length_count == length_fifo_data)begin
+                    nxt_state = STATE_OUPUT_SIGNAL;
+end else begin
+                    nxt_state = STATE_READ_DATA;
                 end
             end
 
             STATE_OUPUT_SIGNAL:begin
-                if(tx_finish_asyc == 1'b1 )begin
-                    nxt_state  = STATE_IDLE;
-                end
-                else begin
-                    nxt_state  = STATE_OUPUT_SIGNAL;
+                if (tx_finish_asyc == 1'b1)begin
+                    nxt_state = STATE_IDLE;
+end else begin
+                    nxt_state = STATE_OUPUT_SIGNAL;
                 end
             end
 
@@ -168,82 +162,77 @@ module frame_tx_asyc(
 
     //------------third duan------------//
     always @(posedge clk) begin
-        if(rst == HIGHT) begin
-                length_count             <=11'd0;
-                state_cnt                <= 3'd0;
-                wirte_data_asyc          <= 8'h0;
-                wirte_wen_asyc           <= 1'b0;
-                frame_count              <= 11'd0;
-                length_fifo_rd_en        <= 1'b0;
-                rdata_fifo_rd_en         <= 1'b0;
-                done_data2crc            <= 1'b0;
-        end
-        else begin
-        case(current_state)
+        if (rst == HIGHT) begin
+                length_count <= 11'd0;
+                state_cnt <= 3'd0;
+                wirte_data_asyc <= 8'h0;
+                wirte_wen_asyc <= 1'b0;
+                frame_count <= 11'd0;
+                length_fifo_rd_en <= 1'b0;
+                rdata_fifo_rd_en <= 1'b0;
+                done_data2crc <= 1'b0;
+end else begin
+        case (current_state)
             STATE_IDLE:begin
-                length_count             <=11'd0;
-                state_cnt                <= 3'd0;
-                wirte_data_asyc          <= 8'h0;
-                wirte_wen_asyc           <= 1'b0;
-                frame_count              <= 11'd0;
-                length_fifo_rd_en        <= 1'b0;
-                rdata_fifo_rd_en         <= 1'b0;
+                length_count <= 11'd0;
+                state_cnt <= 3'd0;
+                wirte_data_asyc <= 8'h0;
+                wirte_wen_asyc <= 1'b0;
+                frame_count <= 11'd0;
+                length_fifo_rd_en <= 1'b0;
+                rdata_fifo_rd_en <= 1'b0;
             end
 
             STATE_READ_LENGTH:begin
-                state_cnt       <= 3'd0;
-                if(length_fifo_empty == 1'b0)begin
+                state_cnt <= 3'd0;
+                if (length_fifo_empty == 1'b0)begin
                     length_fifo_rd_en <= 1'b1;
-                end
-                else begin
+end else begin
                     length_fifo_rd_en <= 1'b0;
                 end
             end
 
             STATE_READ_DATA:begin
                 length_fifo_rd_en <= 1'b0;
-                state_cnt  <= 3'd0;
-                if(rdata_fifo_empty == 1'b0)begin
+                state_cnt <= 3'd0;
+                if (rdata_fifo_empty == 1'b0)begin
                     rdata_fifo_rd_en <= 1'b1;
-                end
-                else begin
+end else begin
                     rdata_fifo_rd_en <= 1'b0;
                 end
             end
 
             STATE_DATA_DELAY:begin
-                rdata_fifo_rd_en  <=  1'b0;
-                if(state_cnt  == 6'd5)begin
-                    done_data2crc  <= 1'b1;
-                    state_cnt      <= 6'd0;
-                end
-                else begin
-                    done_data2crc  <= 1'b0;
-                    state_cnt      <= state_cnt+1'b1;
+                rdata_fifo_rd_en <= 1'b0;
+                if (state_cnt == 6'd5)begin
+                    done_data2crc <= 1'b1;
+                    state_cnt <= 6'd0;
+end else begin
+                    done_data2crc <= 1'b0;
+                    state_cnt <= state_cnt + 1'b1;
                 end
             end
 
             STATE_SAVE_FIFO:begin
-                    wirte_wen_asyc   <= 1'b1;
-                    wirte_data_asyc  <= rdata_fifo_data;
-                    frame_count      <= frame_count +1'b1;
-                    length_count     <= length_count+1'b1;
+                    wirte_wen_asyc <= 1'b1;
+                    wirte_data_asyc <= rdata_fifo_data;
+                    frame_count <= frame_count + 1'b1;
+                    length_count <= length_count + 1'b1;
             end
 
             STATE_CHOOSE:begin
-                if(length_count ==length_fifo_data )begin
-                    wirte_wen_asyc   <= 1'b0;
-                    wirte_data_asyc  <= 0;
-                end
-                else begin
-                    wirte_wen_asyc   <= 0;
-                    wirte_data_asyc  <= wirte_data_asyc;
+                if (length_count == length_fifo_data)begin
+                    wirte_wen_asyc <= 1'b0;
+                    wirte_data_asyc <= 0;
+end else begin
+                    wirte_wen_asyc <= 0;
+                    wirte_data_asyc <= wirte_data_asyc;
                 end
             end
 
             STATE_OUPUT_SIGNAL:begin
-                wirte_wen_asyc   <=    1'b0;
-                state_cnt        <=    3'd0;
+                wirte_wen_asyc <= 1'b0;
+                state_cnt <= 3'd0;
             end
 
             default:begin

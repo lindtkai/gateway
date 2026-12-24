@@ -50,13 +50,13 @@ module tb_axi_eth2uart_uart2eth;
     时钟/复位配置
     ---------------------------------------------------------------------
     */
-    localparam S_AXI_FREQ    = 100_000_000;        // s_axi_aclk = UART 采样时钟(rx_clk_asyc)
-    localparam BAUD          = 115200;             // 指定波特率
-    localparam CLKS_PER_BAUD = S_AXI_FREQ / BAUD;  // 868
+    localparam S_AXI_FREQ = 100_000_000;   // s_axi_aclk = UART 采样时钟(rx_clk_asyc)
+    localparam BAUD = 115200;   // 指定波特率
+    localparam CLKS_PER_BAUD = S_AXI_FREQ / BAUD;   // 868
 
-    localparam real S_AXI_CLK_NS = 1000_000_000.0 / S_AXI_FREQ;  // 10 ns  @100MHz
-    localparam real AXIS_CLK_NS   = 5.0;               // 200 MHz
-    localparam real GMII_CLK_NS   = 4.0;               // 125 MHz
+    localparam real S_AXI_CLK_NS = 1000_000_000.0 / S_AXI_FREQ;   // 10 ns  @100MHz
+    localparam real AXIS_CLK_NS = 5.0;   // 200 MHz
+    localparam real GMII_CLK_NS = 4.0;   // 125 MHz
 
     /*
     ---------------------------------------------------------------------
@@ -87,7 +87,7 @@ module tb_axi_eth2uart_uart2eth;
     reg         s_axi_rready;
 
     // uart
-    reg   rx_rs232_clk_syc;  // 同步时钟(本测试用异步, 仅占位)
+    reg rx_rs232_clk_syc;   // 同步时钟(本测试用异步, 仅占位)
     reg   uart_rx;
     wire  uart_tx;
     wire  uart_tx_enable;
@@ -106,10 +106,10 @@ module tb_axi_eth2uart_uart2eth;
     wire       gmii_txd_er;
 
     // m_axis (UART->ETH 输出)
-    wire [7:0]  m_axis_tdata;
-    wire        m_axis_tdata_last;
-    wire        m_axis_tdata_valid;
-    wire        m_axis_tdata_ready;  // 测试平台驱动, 恒 1
+    wire [7:0] m_axis_tdata;
+    wire       m_axis_tdata_last;
+    wire       m_axis_tdata_valid;
+    wire m_axis_tdata_ready;   // 测试平台驱动, 恒 1
     wire [47:0] d_mac;
     wire [47:0] s_mac;
     wire        d_mac_en;
@@ -127,58 +127,58 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     */
     axi_eth2uart #(
-        .C_S_AXI_DATA_WIDTH   ( 32 ),
-        .C_S_AXI_ADDR_WIDTH   ( 7  ),
-        .C_PIF_TYPE_GMII_AXIS ( 0  )             // 0 = AXIS 输出(UART->ETH 数据到 m_axis)
+        .C_S_AXI_DATA_WIDTH   (32),
+        .C_S_AXI_ADDR_WIDTH   (7),
+        .C_PIF_TYPE_GMII_AXIS (0)   // 0 = AXIS 输出(UART->ETH 数据到 m_axis)
     ) dut (
-        .s_axi_aclk         ( s_axi_aclk         ),
-        .s_axi_aresetn      ( s_axi_aresetn      ),
-        .s_axi_awaddr       ( s_axi_awaddr       ),
-        .s_axi_awprot       ( s_axi_awprot       ),
-        .s_axi_awvalid      ( s_axi_awvalid      ),
-        .s_axi_awready      ( s_axi_awready      ),
-        .s_axi_wdata        ( s_axi_wdata        ),
-        .s_axi_wstrb        ( s_axi_wstrb        ),
-        .s_axi_wvalid       ( s_axi_wvalid       ),
-        .s_axi_wready       ( s_axi_wready       ),
-        .s_axi_bresp        ( s_axi_bresp        ),
-        .s_axi_bvalid       ( s_axi_bvalid       ),
-        .s_axi_bready       ( s_axi_bready       ),
-        .s_axi_araddr       ( s_axi_araddr       ),
-        .s_axi_arprot       ( s_axi_arprot       ),
-        .s_axi_arvalid      ( s_axi_arvalid      ),
-        .s_axi_arready      ( s_axi_arready      ),
-        .s_axi_rdata        ( s_axi_rdata        ),
-        .s_axi_rresp        ( s_axi_rresp        ),
-        .s_axi_rvalid       ( s_axi_rvalid       ),
-        .s_axi_rready       ( s_axi_rready       ),
-        .rx_rs232_clk_syc   ( rx_rs232_clk_syc   ),
-        .uart_rx            ( uart_rx            ),
-        .uart_tx            ( uart_tx            ),
-        .uart_tx_enable     ( uart_tx_enable     ),
-        .uart_rx_enable     ( uart_rx_enable     ),
-        .uart_tx_clk_syc    ( uart_tx_clk_syc    ),
-        .axis_aclk          ( axis_aclk          ),
-        .axis_rstn          ( axis_rstn          ),
-        .gmii_clk           ( gmii_clk           ),
-        .gmii_rst_n         ( gmii_rst_n         ),
-        .gmii_rxd           ( gmii_rxd           ),
-        .gmii_rx_dv         ( gmii_rx_dv         ),
-        .gmii_txd           ( gmii_txd           ),
-        .gmii_txd_dv        ( gmii_txd_dv        ),
-        .gmii_txd_er        ( gmii_txd_er        ),
-        .m_axis_tdata_ready ( m_axis_tdata_ready ),
-        .m_axis_tdata       ( m_axis_tdata       ),
-        .m_axis_tdata_last  ( m_axis_tdata_last  ),
-        .m_axis_tdata_valid ( m_axis_tdata_valid ),
-        .d_mac              ( d_mac              ),
-        .s_mac              ( s_mac              ),
-        .d_mac_en           ( d_mac_en           ),
-        .s_mac_en           ( s_mac_en           ),
-        .s_axis_tdata       ( s_axis_tdata       ),
-        .s_axis_tdata_valid ( s_axis_tdata_valid ),
-        .s_axis_tdata_last  ( s_axis_tdata_last  ),
-        .s_axis_tdata_ready ( s_axis_tdata_ready )
+        .s_axi_aclk         (s_axi_aclk),
+        .s_axi_aresetn      (s_axi_aresetn),
+        .s_axi_awaddr       (s_axi_awaddr),
+        .s_axi_awprot       (s_axi_awprot),
+        .s_axi_awvalid      (s_axi_awvalid),
+        .s_axi_awready      (s_axi_awready),
+        .s_axi_wdata        (s_axi_wdata),
+        .s_axi_wstrb        (s_axi_wstrb),
+        .s_axi_wvalid       (s_axi_wvalid),
+        .s_axi_wready       (s_axi_wready),
+        .s_axi_bresp        (s_axi_bresp),
+        .s_axi_bvalid       (s_axi_bvalid),
+        .s_axi_bready       (s_axi_bready),
+        .s_axi_araddr       (s_axi_araddr),
+        .s_axi_arprot       (s_axi_arprot),
+        .s_axi_arvalid      (s_axi_arvalid),
+        .s_axi_arready      (s_axi_arready),
+        .s_axi_rdata        (s_axi_rdata),
+        .s_axi_rresp        (s_axi_rresp),
+        .s_axi_rvalid       (s_axi_rvalid),
+        .s_axi_rready       (s_axi_rready),
+        .rx_rs232_clk_syc   (rx_rs232_clk_syc),
+        .uart_rx            (uart_rx),
+        .uart_tx            (uart_tx),
+        .uart_tx_enable     (uart_tx_enable),
+        .uart_rx_enable     (uart_rx_enable),
+        .uart_tx_clk_syc    (uart_tx_clk_syc),
+        .axis_aclk          (axis_aclk),
+        .axis_rstn          (axis_rstn),
+        .gmii_clk           (gmii_clk),
+        .gmii_rst_n         (gmii_rst_n),
+        .gmii_rxd           (gmii_rxd),
+        .gmii_rx_dv         (gmii_rx_dv),
+        .gmii_txd           (gmii_txd),
+        .gmii_txd_dv        (gmii_txd_dv),
+        .gmii_txd_er        (gmii_txd_er),
+        .m_axis_tdata_ready (m_axis_tdata_ready),
+        .m_axis_tdata       (m_axis_tdata),
+        .m_axis_tdata_last  (m_axis_tdata_last),
+        .m_axis_tdata_valid (m_axis_tdata_valid),
+        .d_mac              (d_mac),
+        .s_mac              (s_mac),
+        .d_mac_en           (d_mac_en),
+        .s_mac_en           (s_mac_en),
+        .s_axis_tdata       (s_axis_tdata),
+        .s_axis_tdata_valid (s_axis_tdata_valid),
+        .s_axis_tdata_last  (s_axis_tdata_last),
+        .s_axis_tdata_ready (s_axis_tdata_ready)
     );
 
     /*
@@ -186,9 +186,9 @@ module tb_axi_eth2uart_uart2eth;
     时钟生成
     ---------------------------------------------------------------------
     */
-    always #(S_AXI_CLK_NS/2) s_axi_aclk <= ~s_axi_aclk;   // 100 MHz
-    always #(AXIS_CLK_NS/2)  axis_aclk  <= ~axis_aclk;    // 200 MHz
-    always #(GMII_CLK_NS/2)  gmii_clk   <= ~gmii_clk;     // 125 MHz
+    always #(S_AXI_CLK_NS / 2) s_axi_aclk <= ~s_axi_aclk;   // 100 MHz
+    always #(AXIS_CLK_NS / 2) axis_aclk <= ~axis_aclk;   // 200 MHz
+    always #(GMII_CLK_NS / 2) gmii_clk <= ~gmii_clk;   // 125 MHz
 
     /*
     ---------------------------------------------------------------------
@@ -203,31 +203,29 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     */
     integer i;
-    task axi_write(input [6:0] addr, input [31:0] data);
-        begin
+    task axi_write(input [6:0] addr, input [31:0] data); begin
             @(posedge s_axi_aclk);
-            s_axi_awaddr  <= addr;
+            s_axi_awaddr <= addr;
             s_axi_awvalid <= 1'b1;
-            s_axi_wdata   <= data;
-            s_axi_wstrb   <= 4'hF;
-            s_axi_wvalid  <= 1'b1;
-            s_axi_bready  <= 1'b1;
+            s_axi_wdata <= data;
+            s_axi_wstrb <= 4'hF;
+            s_axi_wvalid <= 1'b1;
+            s_axi_bready <= 1'b1;
             wait (s_axi_awready && s_axi_wready);
             @(posedge s_axi_aclk);
             s_axi_awvalid <= 1'b0;
-            s_axi_wvalid  <= 1'b0;
+            s_axi_wvalid <= 1'b0;
             wait (s_axi_bvalid);
             @(posedge s_axi_aclk);
-            s_axi_bready  <= 1'b0;
+            s_axi_bready <= 1'b0;
         end
     endtask
 
-    task axi_read(input [6:0] addr, output [31:0] data);
-        begin
+    task axi_read(input [6:0] addr, output [31:0] data); begin
             @(posedge s_axi_aclk);
-            s_axi_araddr  <= addr;
+            s_axi_araddr <= addr;
             s_axi_arvalid <= 1'b1;
-            s_axi_rready  <= 1'b1;
+            s_axi_rready <= 1'b1;
             wait (s_axi_arready);
             @(posedge s_axi_aclk);
             s_axi_arvalid <= 1'b0;
@@ -245,8 +243,7 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     */
     task uart_send_byte(input [7:0] bdata, input integer clocks_per_baud);
-        integer n;
-        begin
+        integer n; begin
             // 起始位
             uart_rx = 1'b0;
             repeat (clocks_per_baud) @(posedge s_axi_aclk);
@@ -276,14 +273,13 @@ module tb_axi_eth2uart_uart2eth;
       帧结束: 最后一字节后拉低 s_axis_tdata_valid 一拍触发 fream_eof
     ---------------------------------------------------------------------
     */
-    integer          eb;
-    task eth_send_byte(input [7:0] ebyte);
-        begin
+    integer eb;
+    task eth_send_byte(input [7:0] ebyte); begin
             // stream_valid_tx 在 eth_rx_uart_tx 中被接成 gmii_clk=axis_aclk, 用 axis_aclk 采样 s_axis
             @(posedge axis_aclk);
-            s_axis_tdata       <= ebyte;
+            s_axis_tdata <= ebyte;
             s_axis_tdata_valid <= 1'b1;
-            s_axis_tdata_last  <= 1'b0;
+            s_axis_tdata_last <= 1'b0;
         end
     endtask
 
@@ -295,8 +291,7 @@ module tb_axi_eth2uart_uart2eth;
     */
     task eth_send_frame(input [15:0] udp_len);
         reg [7:0] fdata [256:0];
-        integer  n;
-        begin
+        integer n; begin
             // 两个 SFD: 第1个 0xd5 让 idle->sfd, 第2个 0xd5 让 sfd->data
             eth_send_byte(8'hd5);
             eth_send_byte(8'hd5);
@@ -338,7 +333,7 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     */
     reg [255:0] frame_mem [1023:0];
-    integer     frame_len;
+    integer frame_len;
     /*
     捕获 m_axis 输出的每一个有效字节(ready 恒 1)。
     注意不可用 s_mac_en 做门控: s_mac_en 只在 eth_tx_cnt==19 一个周期拉高,
@@ -358,8 +353,7 @@ module tb_axi_eth2uart_uart2eth;
     task print_frame(input integer len);
         reg  [47:0] rf_dmac;
         reg  [47:0] rf_smac;
-        reg  [15:0] rf_etype;
-        begin
+        reg [15:0] rf_etype; begin
             rf_dmac = {frame_mem[8][7:0], frame_mem[9][7:0], frame_mem[10][7:0],
                         frame_mem[11][7:0], frame_mem[12][7:0], frame_mem[13][7:0]};
             rf_smac = {frame_mem[14][7:0], frame_mem[15][7:0], frame_mem[16][7:0],
@@ -374,10 +368,10 @@ module tb_axi_eth2uart_uart2eth;
                     frame_mem[38], frame_mem[39], frame_mem[40], frame_mem[41]);
             // UDP 头: src_port@42..43, dst_port@44..45, len@46..47, chksum@48..49
             $display("  UDP : src_port=%d dst_port=%d len=%d",
-                    (frame_mem[42]<<8)|frame_mem[43],
-                    (frame_mem[44]<<8)|frame_mem[45],
-                    (frame_mem[46]<<8)|frame_mem[47]);
-            $write("  Payload(data@50..%0d): ", len-1);
+                    (frame_mem[42] << 8) | frame_mem[43],
+                    (frame_mem[44] << 8) | frame_mem[45],
+                    (frame_mem[46] << 8) | frame_mem[47]);
+            $write("  Payload(data@50..%0d): ", len - 1);
             for (fc = 50; fc < len; fc = fc + 1)
                 $write("%h ", frame_mem[fc][7:0]);
             $display("");
@@ -391,7 +385,7 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     */
     reg [7:0] tx_data [7:0];
-    integer   tx_len;
+    integer tx_len;
     reg  [31:0] rd;
 
     initial begin
@@ -404,15 +398,15 @@ module tb_axi_eth2uart_uart2eth;
         gmii_clk = 0; gmii_rst_n = 0;
         gmii_rxd = 0; gmii_rx_dv = 0;
         rx_rs232_clk_syc = 0;
-        uart_rx = 1'b1;                 // UART 空闲为高
+        uart_rx = 1'b1;   // UART 空闲为高
         s_axis_tdata = 0; s_axis_tdata_valid = 0; s_axis_tdata_last = 0;
         frame_len = 0;
 
         // 复位一段时间
         repeat (20) @(posedge s_axi_aclk);
         s_axi_aresetn = 1;
-        axis_rstn     = 1;
-        gmii_rst_n    = 1;
+        axis_rstn = 1;
+        gmii_rst_n = 1;
 
         // 等待上电稳定
         repeat (100) @(posedge s_axi_aclk);

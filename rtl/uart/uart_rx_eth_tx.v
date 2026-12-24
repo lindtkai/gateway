@@ -31,44 +31,44 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
 */
 `timescale 1ns / 1ps
 module uart_rx_eth_tx#(
-        parameter integer C_S_AXI_DATA_WIDTH    = 32,
-        parameter integer C_S_AXI_ADDR_WIDTH    = 7 ,
-        parameter integer C_PIF_TYPE_GMII_AXIS  = 0
+        parameter integer C_S_AXI_DATA_WIDTH = 32,
+        parameter integer C_S_AXI_ADDR_WIDTH = 7,
+        parameter integer C_PIF_TYPE_GMII_AXIS = 0
 )
 (
-    input  wire         uart_485_422_sel,  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
-    input  wire         gmii_clk,
-    input  wire         gmii_rst,
-    input  wire  [31:0] dst_ip,
-    input  wire  [47:0] dst_mac,
-    input  wire  [31:0] src_ip,
-    input  wire  [47:0] src_mac,
-    input  wire  [15:0] udp_src_port_i,
-    input  wire  [15:0] udp_dst_port_i,
+    input wire uart_485_422_sel,  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+    input  wire         gmii_clk          ,
+    input  wire         gmii_rst          ,
+    input  wire  [31:0] dst_ip            ,
+    input  wire  [47:0] dst_mac           ,
+    input  wire  [31:0] src_ip            ,
+    input  wire  [47:0] src_mac           ,
+    input  wire  [15:0] udp_src_port_i    ,
+    input  wire  [15:0] udp_dst_port_i    ,
     //uart_rx_interface
-    input  wire         axis_aclk,
-    input  wire         axis_rstn,
-    input  wire         rx_clk_syc,
-    input  wire         rx_clk_asyc,
-    input  wire         rs232_rst_n,
-    input  wire         rx_in,              //uart_rx
-    output wire  [7:0]  gmii_txd,
-    output wire         gmii_txd_dv,
-    output wire         gmii_txd_er,
-    input  wire  [2:0]  rframe_head_count,
-    input  wire  [2:0]  rframe_end_count,
-    input  wire         asy_asyc_switch,    //接收串口同步异步选择 1：同?? 0：异??
-    input  wire  [31:0] delay_time,
-    input  wire  [31:0] uart_config,
+    input  wire         axis_aclk         ,
+    input  wire         axis_rstn         ,
+    input  wire         rx_clk_syc        ,
+    input  wire         rx_clk_asyc       ,
+    input  wire         rs232_rst_n       ,
+    input wire rx_in,  //uart_rx
+    output wire  [7:0]  gmii_txd          ,
+    output wire         gmii_txd_dv       ,
+    output wire         gmii_txd_er       ,
+    input  wire  [2:0]  rframe_head_count ,
+    input  wire  [2:0]  rframe_end_count  ,
+    input wire asy_asyc_switch,  //接收串口同步异步选择 1：同?? 0：异??
+    input  wire  [31:0] delay_time        ,
+    input  wire  [31:0] uart_config       ,
     //MAC port
-    output wire         s_mac_en,
-    output wire         d_mac_en,
-    output wire  [47:0] s_mac,
-    output wire  [47:0] d_mac,
+    output wire         s_mac_en          ,
+    output wire         d_mac_en          ,
+    output wire  [47:0] s_mac             ,
+    output wire  [47:0] d_mac             ,
     //axis port
-        output wire  [7:0]  m_axis_tdata,
+        output wire  [7:0]  m_axis_tdata      ,
         output wire         m_axis_tdata_valid,
-        output wire         m_axis_tdata_last,
+        output wire         m_axis_tdata_last ,
         input  wire         m_axis_tdata_ready,
         output wire  [31:0] receive_byte_cnt
     );
@@ -111,70 +111,69 @@ module uart_rx_eth_tx#(
     --------------------------------------------------------------------------------------------------------//
     */
 asy_uart_rx asy_uart_rx_inst(
-    .uart_485_422_sel ( uart_485_422_sel  ),
-    .sys_clk          ( rx_clk_asyc       ) ,
-    .rx_fifo_clk      ( axis_aclk         ) ,
-    .sys_rst_n        ( rs232_rst_n       ) ,
-    .uart_config      ( uart_config       ) ,
-    .uart_mode        ( 32'd0             ) ,
-    .uart_rx          ( rx_in             ) ,
-    .rx_data_rden     ( data_fifo_rden    ) ,
-    .rx_data_rdata    ( data_fifo_data    ) ,
-    .rx_data_empty    ( data_fifo_empty   ) ,
-    .rx_length_rden   ( length_fifo_rden  ) ,
-    .rx_length_data   ( length_fifo_data  ) ,
-    .rx_length_empty  ( length_fifo_empty ) ,
-    .rx_delay_time    ( delay_time        ),
-    .receive_byte_cnt ( receive_byte_cnt  )
+    .uart_485_422_sel (uart_485_422_sel),
+    .sys_clk          (rx_clk_asyc),
+    .rx_fifo_clk      (axis_aclk),
+    .sys_rst_n        (rs232_rst_n),
+    .uart_config      (uart_config),
+    .uart_mode        (32'd0),
+    .uart_rx          (rx_in),
+    .rx_data_rden     (data_fifo_rden),
+    .rx_data_rdata    (data_fifo_data),
+    .rx_data_empty    (data_fifo_empty),
+    .rx_length_rden   (length_fifo_rden),
+    .rx_length_data   (length_fifo_data),
+    .rx_length_empty  (length_fifo_empty),
+    .rx_delay_time    (delay_time),
+    .receive_byte_cnt (receive_byte_cnt)
     );
         generate
-            if(C_PIF_TYPE_GMII_AXIS==1)begin
-                eth_tx_top  eth_tx_top_inst(
-                    .gmii_clk               ( gmii_clk              ),
-                    .gmii_rst_n             ( !gmii_rst             ),
-                    .dst_ip                 ( dst_ip                ),
-                    .dst_mac                ( dst_mac               ),
-                    .src_ip                 ( src_ip                ),
-                    .src_mac                ( src_mac               ),
-                    .udp_src_port_i         ( udp_src_port_i        ),
-                    .udp_dst_port_i         ( udp_dst_port_i        ),
-                    .rs232_fream_leng_empty ( length_fifo_empty     ),
-                    .rs232_fream_leng       ( length_fifo_data      ),
-                    .rs232_leng_rd_en       ( rs232_leng_rd_en_gmii ),
-                    .rs232_data_rd_en       ( rs232_data_rd_en_gmii ),
-                    .rs232_data_in          ( data_fifo_data        ),
-                    .gmii_txd               ( gmii_txd              ),
-                    .gmii_txd_dv            ( gmii_txd_dv           ),
-                    .gmii_txd_er            ( gmii_txd_er           )
+            if (C_PIF_TYPE_GMII_AXIS == 1)begin
+                eth_tx_top eth_tx_top_inst(
+                    .gmii_clk               (gmii_clk),
+                    .gmii_rst_n             (!gmii_rst),
+                    .dst_ip                 (dst_ip),
+                    .dst_mac                (dst_mac),
+                    .src_ip                 (src_ip),
+                    .src_mac                (src_mac),
+                    .udp_src_port_i         (udp_src_port_i),
+                    .udp_dst_port_i         (udp_dst_port_i),
+                    .rs232_fream_leng_empty (length_fifo_empty),
+                    .rs232_fream_leng       (length_fifo_data),
+                    .rs232_leng_rd_en       (rs232_leng_rd_en_gmii),
+                    .rs232_data_rd_en       (rs232_data_rd_en_gmii),
+                    .rs232_data_in          (data_fifo_data),
+                    .gmii_txd               (gmii_txd),
+                    .gmii_txd_dv            (gmii_txd_dv),
+                    .gmii_txd_er            (gmii_txd_er)
                 );
             assign length_fifo_rden = rs232_leng_rd_en_gmii;
             assign data_fifo_rden   = rs232_data_rd_en_gmii;
-            end
-            else if(C_PIF_TYPE_GMII_AXIS==0)begin
-                stream_eth_tx_top  stream_eth_tx_top_inst(
-                    .gmii_clk               ( axis_aclk               ),
-                    .gmii_rst_n             ( axis_rstn               ),
-                    .dst_ip                 ( dst_ip                  ),
-                    .dst_mac                ( dst_mac                 ),
-                    .src_ip                 ( src_ip                  ),
-                    .src_mac                ( src_mac                 ),
-                    .udp_src_port_i         ( udp_src_port_i          ),
-                    .udp_dst_port_i         ( udp_dst_port_i          ),
-                    .rs232_fream_leng_empty ( length_fifo_empty       ),
-                    .rs232_fream_leng       ( length_fifo_data        ),
-                    .rs232_leng_rd_en       ( rs232_leng_rd_en_stream ),
-                    .rs232_data_rd_en       ( rs232_data_rd_en_stream ),
-                    .rs232_data_in          ( data_fifo_data          ),
+end else if (C_PIF_TYPE_GMII_AXIS == 0)begin
+                stream_eth_tx_top stream_eth_tx_top_inst(
+                    .gmii_clk               (axis_aclk),
+                    .gmii_rst_n             (axis_rstn),
+                    .dst_ip                 (dst_ip),
+                    .dst_mac                (dst_mac),
+                    .src_ip                 (src_ip),
+                    .src_mac                (src_mac),
+                    .udp_src_port_i         (udp_src_port_i),
+                    .udp_dst_port_i         (udp_dst_port_i),
+                    .rs232_fream_leng_empty (length_fifo_empty),
+                    .rs232_fream_leng       (length_fifo_data),
+                    .rs232_leng_rd_en       (rs232_leng_rd_en_stream),
+                    .rs232_data_rd_en       (rs232_data_rd_en_stream),
+                    .rs232_data_in          (data_fifo_data),
 
                     //axi stream port
-                    .s_mac_en           ( s_mac_en           )                 ,
-                    .d_mac_en           ( d_mac_en           )                 ,
-                    .s_mac              ( s_mac              )                    ,
-                    .d_mac              ( d_mac              )                    ,
-                    .m_axis_tdata       ( m_axis_tdata       )             ,
-                    .m_axis_tdata_valid ( m_axis_tdata_valid )       ,
-                    .m_axis_tdata_last  ( m_axis_tdata_last  )        ,
-                    .m_axis_tdata_ready ( m_axis_tdata_ready )
+                    .s_mac_en           (s_mac_en),
+                    .d_mac_en           (d_mac_en),
+                    .s_mac              (s_mac),
+                    .d_mac              (d_mac),
+                    .m_axis_tdata       (m_axis_tdata),
+                    .m_axis_tdata_valid (m_axis_tdata_valid),
+                    .m_axis_tdata_last  (m_axis_tdata_last),
+                    .m_axis_tdata_ready (m_axis_tdata_ready)
 
                 );
             assign length_fifo_rden = rs232_leng_rd_en_stream;
