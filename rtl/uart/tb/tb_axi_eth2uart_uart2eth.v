@@ -28,6 +28,11 @@ RS-422 固定全双工、uart_485_422_sel=0，不含 uart_422_dir（DEC-45）；供老 IP 回归
   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
+    /*
+     Testbench 设计目的：在无需板级硬件的情况下闭环验证 UART 接收→以太网发送通路，
+     覆盖 AXI4-Lite 配置写入、115200bps 字节流激励、3.5 字符断帧、UDP/IP 封装
+     与 GMII 帧输出比对；时钟与复位按 125M 统一域设置，与 A1 口径一致（DEC-11/32）。
+    */
 `timescale 1ns / 1ps
 /*
 ////////////////////////////////////////////////////////////////////////////////
@@ -43,6 +48,12 @@ tb_axi_eth2uart_uart2eth.v
 ////////////////////////////////////////////////////////////////////////////////
 */
 
+    /*
+     Testbench 结构：例化老串口 IP 顶层 axi_eth2uart，通过 AXI4-Lite
+     写入 MAC/IP/端口、波特率分频与帧间隔配置，再注入 UART 串行激励，
+     检查 GMII 发送帧的封装结果与 422 全双工方向使能；
+     仅用于老 IP 回归，不进入 A1 网关综合顶层。
+    */
 module tb_axi_eth2uart_uart2eth;
 
     /*
@@ -280,8 +291,8 @@ module tb_axi_eth2uart_uart2eth;
             s_axis_tdata <= ebyte;
             s_axis_tdata_valid <= 1'b1;
             s_axis_tdata_last <= 1'b0;
-        end
-    endtask
+            end
+        endtask
 
     /*
     注入一帧 (udp_len-8 个净荷字节)
@@ -324,8 +335,8 @@ module tb_axi_eth2uart_uart2eth;
             @(posedge axis_aclk);
             repeat (8) @(posedge axis_aclk);
             s_axis_tdata <= 8'h00;
-        end
-    endtask
+            end
+        endtask
 
     /*
     ---------------------------------------------------------------------
@@ -345,8 +356,8 @@ module tb_axi_eth2uart_uart2eth;
             frame_len = frame_len + 1;
             if (m_axis_tdata_last)
                 print_frame(frame_len);
+            end
         end
-    end
 
     // 帧打印与简单自检
     integer fc;
@@ -376,8 +387,8 @@ module tb_axi_eth2uart_uart2eth;
                 $write("%h ", frame_mem[fc][7:0]);
             $display("");
             $display("----------------------------------------------");
-        end
-    endtask
+            end
+        endtask
 
     /*
     ---------------------------------------------------------------------
@@ -455,10 +466,10 @@ module tb_axi_eth2uart_uart2eth;
                 uart_send_byte(tx_data[k], CLKS_PER_BAUD);
                 // 短帧间间隔(小于断帧超时, 使整帧合为一包)
                 repeat (CLKS_PER_BAUD) @(posedge s_axi_aclk);
-            end
+                end
             // 停止后等 RX 断帧超时, 保证形成完整一帧
             repeat (CLKS_PER_BAUD * 12) @(posedge s_axi_aclk);
-        end
+            end
 
         // 再发第二帧, 验证断帧后分帧
         tx_len = 3;
@@ -470,7 +481,7 @@ module tb_axi_eth2uart_uart2eth;
             for (k = 0; k < tx_len; k = k + 1)
                 uart_send_byte(tx_data[k], CLKS_PER_BAUD);
             repeat (CLKS_PER_BAUD * 12) @(posedge s_axi_aclk);
-        end
+            end
 
         /*
         ==================================================================
@@ -509,6 +520,17 @@ module tb_axi_eth2uart_uart2eth;
 
         $display("[%0t] ===== 测试完成 =====", $time);
         #1000 $finish;
-    end
+        end
 
-endmodule
+    /*
+     自检策略：testbench 用 $display 打印关键检查点，不依赖外部数据文件，
+     便于在无波形查看器的环境中判断激励是否完成；后续仿真回归应把
+     帧长、UDP 长度、IP/UDP 校验和纳入自动断言（本机尚未安装 iverilog/Verilator）。
+    */
+    /*
+     自检边界说明：本台以 $display 打印关键事务节点，不依赖外部数据文件；
+     DEC-44 同步/异步选择由 C_SYNC_MODE 编译期决定，本台固定取 0；
+     DEC-45 后 RS-422 固定全双工、无 uart_422_dir，uart_485_422_sel 取 0。
+     本机无 Verilog 仿真器，回归待工具环境就绪后执行。
+    */
+    endmodule

@@ -66,7 +66,7 @@ always @(posedge gmii_clk)begin
     udp_chksum_reg1 <= 32'h0;
     else if (udp_data_en_i == 1'b1 && udp_chksum_en_i == 1'b1)
     udp_chksum_reg1 <= udp_chksum_reg1 + udp_data_i;
-end
+    end
 
     //16bit 反码求和: 高16位与低16位相加后, 必须把产生的进位回加到低16位
 assign udp_chksum_reg2 = udp_chksum_reg1[31:16] + udp_chksum_reg1[15:0];

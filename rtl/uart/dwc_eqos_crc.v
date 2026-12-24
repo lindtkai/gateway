@@ -59,6 +59,20 @@ This module generates a 32 bit CRC for the 8-bit data and also indicates
 `include "../DWC_ether_qos_params.v"
 `include "../DWC_ether_qos_cc_constants.v"
 */
+    /*
+     算法与来源说明（老 IP 的 Synopsys DWC_eqos 5.10a 组件，B 方案原号移植）：
+     1. 本模块按 IEEE 802.3 以太网 CRC-32 逐字节在线计算，对应反射多项式 0xEDB88320，
+     初值 0xFFFFFFFF；每个 data_valid 有效拍推进 8 次移位异或，正好匹配 GMII 的 8bit 字节流。
+     2. 用逐位展开的组合逻辑 next_crc 而不是 LFSR 串行迭代，可以在一个 sys_clk 周期内完成
+     一字节的 8 次迭代，避免 GMII 125M 下出现时序违例。
+     3. reset_crc 在每帧开始前把 crc_reg 清为 0xFFFFFFFF；正常帧收完 FCS 后，正确的 CRC 寄存器
+     会收敛到固定余数 0xc704dd7b（IS_MCRC=0），因此 crc_match 只需比较该魔数，无需再存发送 FCS。
+     4. IS_MCRC=1 时 payload 参与计算的余数与 mCRC 域异或常量 0x0000FFFF 后变成 0xff48647d，
+     供老代码 PFR 路径使用；A1 网关走普通 MAC 帧，IS_MCRC 保持默认 0。
+     5. 输出 crc 为 crc_reg 逐位反转取反后的值，符合以太网帧在 GMII 上先发低位的字节序；
+     发送侧把该值按低字节在前追加到帧尾即得到标准 FCS。
+     6. 本模块为纯计算单元，不引入状态机与 FIFO，所有寄存器均在 clk_crc_i 域，复位为同步低有效。
+    */
 module dwc_eqos_crc (
                      clk_crc_i,
                     rst_clk_crc_n,
@@ -86,19 +100,27 @@ parameter  IS_MCRC = 0;
     wire  crc_match;
 
     // Register tp store the current calculated next CRC.
+    /*
+     CRC 累加寄存器：同一复位值同时服务于帧起始清零与全局同步复位，
+     避免帧间遗留余数污染下一帧；data_valid 为 0 时保持，便于 GMII 空闲周期插入。
+    */
     always @(posedge clk_crc_i or negedge rst_clk_crc_n) begin
     if (!rst_clk_crc_n) begin
         crc_reg <= 32'hFFFFFFFF;
-end else
+            end else
         if (reset_crc) begin
         crc_reg <= 32'hFFFFFFFF;
-end else if (data_valid) begin
+            end else if (data_valid) begin
         crc_reg <= next_crc;
+            end
         end
-    end
 
     // Combinatorial next CRC generation
 
+    /*
+     以下 32 条组合等式是把 8 次 CRC32 移位异或展开后的等价布尔式，直接由 8bit 数据
+     和当前 32bit 余数生成下一拍余数；保持原组件展开形式以维持时序与逐位等价。
+    */
     assign next_crc[0] = crc_reg[30] ^ data[1] ^ crc_reg[24] ^ data[7];
 
     assign next_crc[1] = data[6] ^ data[7] ^ data[0] ^ crc_reg[30] ^
@@ -208,23 +230,31 @@ end else if (data_valid) begin
 
     assign next_crc[31] = crc_reg[29] ^ crc_reg[23] ^ data[2];
 
+    /*
+     余数比对：使用 generate 在综合期二选一，避免运行时复用比较器与常量多路器；
+     两种模式互斥，crc_match 在每个 generate 分支中独立驱动。
+    */
     // CRC match for RPE status
 generate
     if (IS_MCRC == 0) begin : orig_inst
 
     assign crc_match = (crc_reg == 32'hc704dd7b);
 
-    end
-endgenerate
+            end
+        endgenerate
 
 generate
     if (IS_MCRC == 1) begin : mcrc_inst
     // mCRC XOR with 32'h0000FFFF hence a new value
         assign crc_match =
                                 (crc_reg == 32'hff48647d);
-    end
-endgenerate
+            end
+        endgenerate
 
+    /*
+     发送 FCS 生成：位序反转后取反，使输出可直接按 GMII 字节顺序追加；
+     位反转展开写法保留 Synopsys 原组件风格，便于与老 IP 仿真波形逐拍比对。
+    */
     // CRC data used during transmission
 assign crc = ~{crc_reg[0], crc_reg[1], crc_reg[2], crc_reg[3], crc_reg[4], crc_reg[5],
                 crc_reg[6], crc_reg[7], crc_reg[8], crc_reg[9], crc_reg[10], crc_reg[11],
@@ -233,4 +263,4 @@ assign crc = ~{crc_reg[0], crc_reg[1], crc_reg[2], crc_reg[3], crc_reg[4], crc_r
                 crc_reg[24], crc_reg[25], crc_reg[26], crc_reg[27], crc_reg[28], crc_reg[29],
                 crc_reg[30], crc_reg[31]};
 
-endmodule
+    endmodule

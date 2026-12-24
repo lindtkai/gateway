@@ -30,6 +30,27 @@ slv_reg22[0]（0x58）选择 RS-485 半双工 / RS-422 全双工；版本寄存器上报 0xA101010
   3) 状态机按三段式实现：状态寄存器、组合次态（default 回安全态）、时序输出（§11）。
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
+    /*
+     寄存器窗口与 AXI4-Lite 时序说明（B 方案老源码规范化移植）：
+     1. 本模块是老串口 IP 的 32 个 32bit 寄存器从接口（偏移 0x00~0x7C），
+     地址由 AXI4-Lite 字节地址经 addr_lsb 右移后取 5bit 索引；
+     A1 全局基地址 0x4000_0000 的窗口映射见《寄存器手册》v5.0，
+     本文件保持老 IP 内部偏移不变以确保软件兼容。
+     2. 写通道用 aw_en 保证地址与数据同时有效才响应 awready/wready，
+     写完一拍后给出 bvalid，bready 握手后释放 aw_en；读通道在 arready&arvalid
+     且 rvalid 为 0 时采样地址，组合译码 reg_data_out 后在下一拍输出 rdata。
+     3. 字节选通 s_axi_wstrb 逐字节生效，允许软件只改写 32bit 寄存器中的部分字节；
+     默认 32bit 全写由上层 AXI 主设备保证。
+     4. 复位默认值边界：slv_reg0 写入 A1 版本号 0xA1010101（DEC-21）且读回为只读常量；
+     slv_reg17=1085 对应 115200bps、slv_reg18=512000 对应 4.096ms 帧间隔，
+     使 IP 在软件未下发配置前就能按 A1 默认参数工作（DEC-11/31/32）。
+     5. DEC-44/45 兼容位：slv_reg1[0]（syc_asyc_switch）与 slv_reg21[1:0]（原 422 方向）
+     均保留读写兼容，但不再参与运行期模式切换；RS-422 固定全双工，
+     仅 slv_reg22[0] 选择 RS-485/RS-422 物理模式。
+     6. 计数寄存器 0x70/0x74 直接引用发送/接收核心的 32 位回绕字节计数，
+     由软件读清零（DEC-20）；未定义偏移读回 0，不返回 SLVERR，
+     符合老 IP 行为（A1 顶层未定义地址由 reg_ctrl 统一产生 SLVERR）。
+    */
 module axi_eth2uart_reg #(
         parameter integer C_S_AXI_DATA_WIDTH = 32,
         // width of s_axi address bus
@@ -54,6 +75,11 @@ module axi_eth2uart_reg #(
         output wire                                     s_axi_arready       ,
         output wire  [C_S_AXI_DATA_WIDTH - 1 : 0]       s_axi_rdata         ,
         output wire  [1:0]                              s_axi_rresp         ,
+    /*
+     读数据有效指示由 axi_rvalid 寄存驱动，读地址握手后的下一拍才拉高，
+     与组合译码 reg_data_out 的寄存器输出时序对齐；
+     未定义地址返回 0，A1 顶层 reg_ctrl 对全局未定义地址另行返回 SLVERR。
+    */
         output wire                                     s_axi_rvalid        ,
         input  wire                                     s_axi_rready        ,
         output wire syc_asyc_switch,  // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
@@ -77,13 +103,32 @@ module axi_eth2uart_reg #(
 
     );
 
+    /*
+     AXI4-Lite 握手寄存器：awready/wready 在地址与数据同时有效时置 1，
+     bvalid 在写完成后拉高并等待 bready；arready/rvalid 成对握手读地址与读数据，
+     全程单拍事务，不做突发或缓存，符合软件配置总线定位（DEC-34）。
+    */
     // axi4lite signals
     reg  [C_S_AXI_ADDR_WIDTH - 1 : 0] axi_awaddr;
+    /*
+     AXI 写地址/写数据握手状态机（三步顺序）：
+     1) awready 在 awvalid&wvalid&aw_en 同时成立时置 1，锁存 awaddr；
+     2) wready 在数据握手后置 1，bvalid 给出 OKAY 响应并清 aw_en；
+     3) bready 握手后拉低 bvalid，完成一次单拍写事务。
+     aw_en 的引入避免地址与数据不同拍到达时误响应，
+     这正是 AXI4-Lite 与 AXI4 突发写的关键区别。
+    */
     reg                               axi_awready;
     reg                               axi_wready;
     reg  [1:0]                        axi_bresp;
     reg                               axi_bvalid;
     reg  [C_S_AXI_ADDR_WIDTH - 1 : 0] axi_araddr;
+    /*
+     AXI 读通道握手：arready 在 arvalid 且 rvalid=0 时置 1 并锁存 araddr，
+     下一拍拉高 rvalid 输出 reg_data_out；rready 握手后清 rvalid
+     并拉低 arready，保证连续读事务逐拍串行、不会覆盖尚未被采样的 rdata。
+     读 0x00 恒返回 A1 版本号 0xA1010101（DEC-21），未定义偏移返回 0。
+    */
     reg                               axi_arready;
     reg  [C_S_AXI_DATA_WIDTH - 1 : 0] axi_rdata;
     reg  [1:0]                        axi_rresp;
@@ -94,6 +139,11 @@ module axi_eth2uart_reg #(
     local parameter for addressing 32 bit / 64 bit C_S_AXI_DATA_WIDTH
     addr_lsb is used for addressing 32/64 bit registers/memories
     */
+    /*
+     地址切分参数：addr_lsb=2 跳过 32bit 总线的 2bit 字节偏移，
+     opt_mem_addr_bits=4 选中 5bit 寄存器索引中的低 4 位，与例化时 addr_lsb
+     共同构成 32 个寄存器地址；两种参数化写法保持 Vivado 生成 IP 的兼容习惯。
+    */
     localparam integer addr_lsb = (C_S_AXI_DATA_WIDTH / 32) + 1;
     localparam integer opt_mem_addr_bits = 4;
     /*
@@ -101,6 +151,11 @@ module axi_eth2uart_reg #(
     -- signals for user 逻辑 register space example
     ------------------------------------------------
     -- number of slave registers 30
+    */
+    /*
+     32 个配置寄存器：0x00 版本号只读，0x04~0x20 为帧头/帧尾/MAC/IP/端口配置，
+     0x44~0x50 为波特率分频与帧间隔，0x54 为废止方向位兼容，0x58 为 485/422 模式选择，
+     0x70/0x74 为端口字节计数。
     */
     reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg0;
     reg  [C_S_AXI_DATA_WIDTH - 1:0] slv_reg1;
@@ -136,10 +191,24 @@ module axi_eth2uart_reg #(
     wire                            slv_reg_wren;
     reg  [C_S_AXI_DATA_WIDTH - 1:0] reg_data_out;
     integer byte_index;
+    /*
+     aw_en 是 AXI4-Lite 单拍写事务的门闩：写完一拍并发出 bvalid 后清零，
+     直到 bready 握手才允许下一次写地址锁存；
+     该机制保证软件连续写不同寄存器时不会出现地址与数据错配。
+    */
     reg   aw_en;
 
+    /*
+     AXI 输出直连：内部寄存器仅作为握手状态机保存，端口直接.assign 输出，
+     避免多一级时序导致 ready/valid  handshake 延迟增加。
+    */
     // i/o connections assignments
 
+    /*
+     寄存器默认值语义（续）：slv_reg9~16 给出目的/源 MAC、IP 与 UDP 端口，
+     slv_reg19=1085 为第二路分频默认；slv_reg20=100000 为保留帧间隔参数，
+     与 slv_reg18=512000 的老双路配置共存，A1 主用 slv_reg18。
+    */
     assign s_axi_awready = axi_awready;
     assign s_axi_wready  = axi_wready;
     assign s_axi_bresp   = axi_bresp;
@@ -159,7 +228,7 @@ module axi_eth2uart_reg #(
         if (s_axi_aresetn == 1'b0) begin
             axi_awready <= 1'b0;
             aw_en <= 1'b1;
-end else begin
+        end else begin
             if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
                 /*
                 slave is ready to accept write address when
@@ -169,10 +238,10 @@ end else begin
                 */
                 axi_awready <= 1'b1;
                 aw_en <= 1'b0;
-end else if (s_axi_bready && axi_bvalid) begin
+            end else if (s_axi_bready && axi_bvalid) begin
                     aw_en <= 1'b1;
                     axi_awready <= 1'b0;
-end else begin
+            end else begin
                 axi_awready <= 1'b0;
             end
         end
@@ -187,7 +256,7 @@ end else begin
     always @(posedge s_axi_aclk) begin
         if (s_axi_aresetn == 1'b0) begin
             axi_awaddr <= 0;
-end else begin
+        end else begin
             if (~axi_awready && s_axi_awvalid && s_axi_wvalid && aw_en) begin
                 // write address latching
                 axi_awaddr <= s_axi_awaddr;
@@ -205,7 +274,7 @@ end else begin
     always @(posedge s_axi_aclk) begin
         if (s_axi_aresetn == 1'b0) begin
             axi_wready <= 1'b0;
-end else begin
+        end else begin
             if (~axi_wready && s_axi_wvalid && s_axi_awvalid && aw_en) begin
                 /*
                 slave is ready to accept write data when
@@ -214,7 +283,7 @@ end else begin
                 expects no outstanding transactions.
                 */
                 axi_wready <= 1'b1;
-end else begin
+            end else begin
                 axi_wready <= 1'b0;
             end
         end
@@ -229,10 +298,18 @@ end else begin
     slave register write enable is asserted when valid address and data are available
     and the slave is ready to accept the write address and write data.
     */
+    /*
+     写使能判据：AXI4-Lite 要求写地址与写数据同时握手才算一次有效写入，
+     四个信号相与才打开寄存器写端口，防止地址已锁存但数据未到时误写默认值。
+    */
     assign slv_reg_wren = axi_wready && s_axi_wvalid && axi_awready && s_axi_awvalid;
 
     always @(posedge s_axi_aclk) begin
         if (s_axi_aresetn == 1'b0)begin
+    /*
+     寄存器复位与写入：复位值全部为 A1 默认参数，使软件可在只写必要寄存器后
+     即建立通信；写通道按字节选通逐字节覆盖，保持与 Xilinx AXI 模板一致的字节粒度。
+    */
             slv_reg0 <= 32'hA1010101;   // A1 版本号（DEC-21），软件只读识别网关设计版本
             slv_reg1 <= 32'd0;
             slv_reg2 <= 32'd4;
@@ -261,7 +338,7 @@ end else begin
             slv_reg25 <= 0;
             slv_reg26 <= 0;
             slv_reg27 <= 0;
-end else begin
+        end else begin
         if (slv_reg_wren) begin
             case (axi_awaddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
                 5'h00:
@@ -572,7 +649,6 @@ end else begin
                     */
                     slv_reg27[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
                     end
-    /*
                  5'h1c:
                        /*
                        respective byte enables are asserted as per write strobes
@@ -615,8 +691,8 @@ end else begin
                             slv_reg25 <= slv_reg25;
                             slv_reg26 <= slv_reg26;
                             slv_reg27 <= slv_reg27;
-                        end
-            endcase
+                    end
+                endcase
             end
         end
     end
@@ -633,7 +709,7 @@ end else begin
         if (s_axi_aresetn == 1'b0) begin
             axi_bvalid <= 0;
             axi_bresp <= 2'b0;
-end else begin
+        end else begin
             if (axi_awready && s_axi_awvalid && ~axi_bvalid && axi_wready && s_axi_wvalid) begin
                 // indicates a valid write response is available
                 axi_bvalid <= 1'b1;
@@ -661,13 +737,13 @@ end else begin
         if (s_axi_aresetn == 1'b0) begin
             axi_arready <= 1'b0;
             axi_araddr <= 32'b0;
-end else begin
+        end else begin
             if (~axi_arready && s_axi_arvalid) begin
                 // indicates that the slave has acceped the valid read address
                 axi_arready <= 1'b1;
                 // read address latching
                 axi_araddr <= s_axi_araddr;
-end else begin
+            end else begin
                 axi_arready <= 1'b0;
             end
         end
@@ -687,12 +763,12 @@ end else begin
         if (s_axi_aresetn == 1'b0) begin
             axi_rvalid <= 0;
             axi_rresp <= 0;
-end else begin
+        end else begin
             if (axi_arready && s_axi_arvalid && ~axi_rvalid) begin
                 // valid read data is available at the read data bus
                 axi_rvalid <= 1'b1;
                 axi_rresp <= 2'b0;   // 'okay' response
-end else if (axi_rvalid && s_axi_rready) begin
+            end else if (axi_rvalid && s_axi_rready) begin
                 // read data is accepted by the master
                 axi_rvalid <= 1'b0;
             end
@@ -704,11 +780,15 @@ end else if (axi_rvalid && s_axi_rready) begin
     slave register read enable is asserted when valid address is available
     and the slave is ready to accept the read address.
     */
+    /*
+     读译码：组合复用各寄存器与两个计数端口，rvalid 为 1 期间不再响应新读地址，
+     保证 AXI4-Lite 单拍读事务不重叠；读 0x00 恒返回 A1 版本号常量（DEC-21）。
+    */
     assign slv_reg_rden = axi_arready & s_axi_arvalid & ~axi_rvalid;
     always @(*) begin
             // address decoding for reading registers
             case (axi_araddr[addr_lsb + opt_mem_addr_bits:addr_lsb])
-            5'h00 : reg_data_out = 32'h20240616;
+            5'h00 : reg_data_out = 32'hA1010101;  // DEC-21：A1 版本号只读，与复位值一致
             5'h01 : reg_data_out = slv_reg1;
             5'h02 : reg_data_out = slv_reg2;
             5'h03 : reg_data_out = slv_reg3;
@@ -739,13 +819,13 @@ end else if (axi_rvalid && s_axi_rready) begin
             5'h1c : reg_data_out = send_byte_cnt;
             5'h1d : reg_data_out = receive_byte_cnt;
             default : reg_data_out = 0;
-            endcase
+        endcase
     end
 
     always @(posedge s_axi_aclk) begin
         if (s_axi_aresetn == 1'b0) begin
             axi_rdata <= 0;
-end else begin
+        end else begin
             /*
             when there is a valid read address (s_axi_arvalid) with
             acceptance of read address by the slave (axi_arready),
@@ -756,7 +836,11 @@ end else begin
         end
     end
 
-    // add user 逻辑 here
+    /*
+    寄存器位到数据通路控制字的展开：全部在 s_axi_aclk 域直接组合输出，
+    由各模块在协议空闲态采样；DEC-44/45 后 syc_asyc_switch 与 slv_reg21[1:0]
+    均只保留读写兼容位，不参与运行期模式切换
+    */
 assign syc_asyc_switch = slv_reg1[0];   // 保留老寄存器位兼容软件；DEC-44 起由 C_SYNC_MODE 编译期决定，此位不参与运行期切换
 assign syc_clk_cnt = slv_reg2;
 

@@ -392,7 +392,7 @@ module asy_uart_rx (
         if (!sys_rst_n) begin
             uart_rx_r0 <= 1'b0;
             uart_rx_r2 <= 1'b0;
-end else
+        end else
             {uart_rx_r2, uart_rx_r0} <= {uart_rx_r0, uart_rx};
     end
 
@@ -441,7 +441,7 @@ end else
                 // 字符间隔超过 3.5 字符时间：判上一帧结束，提交帧长
                 else if (delay_50ms_cnt > rx_frame_timeout)begin
                     nxt_state = RX_FINISH;
-end else begin
+                end else begin
                     nxt_state = RX_IDLE;
                 end
             end
@@ -468,7 +468,7 @@ end else begin
             RX_BIT_ZERO: begin
                 if (zero_baud_counter)begin
                     nxt_state = RX_BIT_ONE;
-end else
+                end else
                     nxt_state = RX_BIT_ZERO;
             end
 
@@ -549,7 +549,7 @@ end else
                         else
                             nxt_state = RX_WR_FIFO;
                     end
-end else
+                end else
                     nxt_state = RX_STOP;
             end
 
@@ -560,7 +560,7 @@ end else
                         nxt_state = RX_IDLE;
                     else
                         nxt_state = RX_WR_FIFO;
-end else
+                end else
                     nxt_state = RX_SECOND_STOP;
             end
 
@@ -603,7 +603,7 @@ end else
             if ((cur_state >= RX_BIT_ZERO) && (cur_state <= RX_BIT_SEVEN)) begin
                 if (zero_baud_counter)
                     rx_wrda <= {uart_rx_r2, rx_wrda[7:1]};
-end else if (cur_state == RX_WR_FIFO) begin
+            end else if (cur_state == RX_WR_FIFO) begin
                 case (data_bits)
                     2'b00: rx_wrda <= rx_wrda;
                     /*
@@ -615,7 +615,7 @@ end else if (cur_state == RX_WR_FIFO) begin
                     2'b11: rx_wrda <= {3'b0, rx_wrda[7:3]};
                     default: rx_wrda <= rx_wrda;
                 endcase
-end else if (cur_state == RX_IDLE)
+            end else if (cur_state == RX_IDLE)
                 rx_wrda <= 8'b0;
             else
                 rx_wrda <= rx_wrda;
@@ -647,12 +647,12 @@ end else if (cur_state == RX_IDLE)
         if (!sys_rst_n) begin
             calc_parity <= 1'b0;
             parity_err <= 1'b0;
-end else begin
+        end else begin
             if (use_parity) begin   // 仅在校验使能时累积异或并比对，关闭校验时不产生校验错
             if ((cur_state >= RX_BIT_ZERO) && (cur_state <= RX_BIT_SEVEN)) begin
                 if (zero_baud_counter)
                 calc_parity <= calc_parity ^ uart_rx_r2;
-end else if (cur_state == RX_PARITY) begin
+                end else if (cur_state == RX_PARITY) begin
                 if (zero_baud_counter) begin
                 // 固定校验只比对线路电平与配置；奇/偶校验才依赖数据位异或结果 calc_parity
                 if (fixd_parity)   // 固定校验：直接比对线路电平与 mark/space 配置
@@ -662,13 +662,13 @@ end else if (cur_state == RX_PARITY) begin
                     parity_err <= (calc_parity != uart_rx_r2);
                     else   // 偶校验：数据位 1 的个数加校验位应为偶数
                     parity_err <= (calc_parity == uart_rx_r2);
-                end
-                end
-end else begin
+                        end
+                    end
+                end else begin
                 calc_parity <= 1'b0;
                 parity_err <= 1'b0;
-            end
-end else begin
+                end
+            end else begin
             calc_parity <= 1'b0;
             parity_err <= 1'b0;
             end
@@ -705,7 +705,7 @@ end else begin
         if (!sys_rst_n) begin
             baud_counter <= clocks_per_baud;
             zero_baud_counter <= 1'b0;
-end else begin
+        end else begin
             /*
             用 nxt_state 判决而非 cur_state：状态转移在同一拍生效，
             使 baud_counter 预装值与下一拍要采样的半比特/整比特中心严格对齐
@@ -714,19 +714,19 @@ end else begin
                 if (baud_counter == half_baud) begin
                     zero_baud_counter <= 1'b1;
                     baud_counter <= clocks_per_baud;
-end else begin
+                end else begin
                     zero_baud_counter <= 1'b0;
                     baud_counter <= baud_counter - 1'b1;
                 end
-end else if ((nxt_state >= RX_BIT_ZERO) && (nxt_state <= RX_SECOND_STOP)) begin
+            end else if ((nxt_state >= RX_BIT_ZERO) && (nxt_state <= RX_SECOND_STOP)) begin
                 if (baud_counter == 28'h1) begin
                     baud_counter <= clocks_per_baud;
                     zero_baud_counter <= 1'b1;
-end else begin
+                end else begin
                     zero_baud_counter <= 1'b0;
                     baud_counter <= baud_counter - 1'b1;
                 end
-end else begin
+            end else begin
                 baud_counter <= clocks_per_baud;
                 zero_baud_counter <= 1'b0;
             end
@@ -813,8 +813,8 @@ end else begin
             rx_overflow <= 1;
         else
             rx_overflow <= 0;
+        end
     end
-end
 
     /*
     帧长 FIFO 空→非空边沿检测：用 rx_length_empty_r 打拍检测上升沿，
@@ -825,14 +825,14 @@ end
     if (!sys_rst_n)begin
         rx_length_empty_r <= 1'b1;
         first_int <= 1'b0;
-end else begin
+        end else begin
         rx_length_empty_r <= rx_length_empty;
         if (~rx_length_empty & rx_length_empty_r)
             first_int <= 1'b1;
         else
             first_int <= 1'b0;
+        end
     end
-end
 
     /*
     中断与错误分类口径（对应《寄存器手册》端口计数/错误统计寄存器）：
@@ -851,7 +851,7 @@ end
     always @(posedge sys_clk or negedge sys_rst_n) begin
     if (!sys_rst_n)begin
         int_uart <= 1'b0;
-end else begin
+        end else begin
         /*
         中断优先级：首帧到达 > 帧长 FIFO 滞留超时 > 缓存溢出；
         三路条件用 else if 串联，同一拍只产生一个 int_uart 电平
@@ -864,8 +864,8 @@ end else begin
             int_uart <= 1'b1;
         else
             int_uart <= 1'b0;
+        end
     end
-end
 
     /*
     中断超时计数：仅在帧长 FIFO 非空且上层未读时累加，读使能或满 10000 拍清零；
@@ -874,7 +874,7 @@ end
     always @(posedge sys_clk or negedge sys_rst_n) begin
     if (!sys_rst_n)begin
         int_cnt <= 20'd0;
-end else begin
+        end else begin
     // 上层读走帧长或 FIFO 已空时清零超时计数，只有「滞留未读」才累计到 10000 拍
     if (rx_length_empty == 1 || rx_length_rden == 1'b1)
         int_cnt <= 20'd0;
@@ -882,8 +882,8 @@ end else begin
         int_cnt <= 20'd0;
     else if (rx_length_empty == 0)
         int_cnt <= int_cnt + 1'b1;
+        end
     end
-end
 
     /*
     断帧使能：收到第一个字符后置位，开始累计字符间隔；
@@ -892,14 +892,14 @@ end
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         cnt_start <= 1'b0;
-end else if (rx_wren == 1'b1)begin
+        end else if (rx_wren == 1'b1)begin
         cnt_start <= 1'b1;
-end else if (cur_state == RX_FINISH)begin
+        end else if (cur_state == RX_FINISH)begin
         cnt_start <= 1'b0;
-end else begin
+        end else begin
         cnt_start <= cnt_start;
+        end
     end
-end
 
     /*
     帧同步策略说明：异步串口无帧头定界，只能靠字符间静默时间断帧。
@@ -913,25 +913,25 @@ end
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         delay_50ms_cnt <= 32'd0;
-end else if (cnt_start == 1'b1)begin
+        end else if (cnt_start == 1'b1)begin
         if (rx_wren == 1'b1)begin
             delay_50ms_cnt <= 32'd0;
-        end
+            end
         /*
         该分支与上一支 rx_wren 条件重合，属老源码冗余项；
         保留以维持与原实现逐拍等价，前一支已先命中清零
         */
         else if (delay_50ms_cnt <= rx_frame_timeout && rx_wren == 1'b1)begin
             delay_50ms_cnt <= 32'd0;
-end else if (cur_state == RX_FINISH)begin
+            end else if (cur_state == RX_FINISH)begin
             delay_50ms_cnt <= 32'd0;
-end else begin
+            end else begin
             delay_50ms_cnt <= delay_50ms_cnt + 1'b1;
-        end
-end else begin
+            end
+        end else begin
         delay_50ms_cnt <= 32'd0;
+        end
     end
-end
 
     /*
     帧结束脉冲：字符间超时且当前帧未越界时才提交帧长；
@@ -941,16 +941,16 @@ end
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         rx_finish <= 1'b0;
-    end
+        end
     /*
     仅在 RX_IDLE 且字符间隔超时且未越界时提交帧长：
     若处于数据位采样中，超时条件即使满足也不能截断正在接收的字节
     */
     else if (delay_50ms_cnt > rx_frame_timeout && cur_state == RX_IDLE && !rx_frame_oversize)begin   // 越界帧不提交长度
         rx_finish <= 1'b1;   // 帧结束脉冲，通知上层读取帧长
-end else begin
+        end else begin
         rx_finish <= 1'b0;
-    end
+        end
     end
 
     /*
@@ -960,13 +960,13 @@ end else begin
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         rx_len_wrda <= 11'd0;
-end else if (rx_fifo_wren == 1'b1)begin   // 仅实际写入缓存的字节计入帧长
+        end else if (rx_fifo_wren == 1'b1)begin   // 仅实际写入缓存的字节计入帧长
         rx_len_wrda <= rx_len_wrda + 1'b1;
-end else if (cur_state == RX_FINISH)begin
+        end else if (cur_state == RX_FINISH)begin
         rx_len_wrda <= 11'd0;   // 11 位帧长计数器回到零，等待下一帧
-end else begin
+        end else begin
         rx_len_wrda <= rx_len_wrda;
-    end
+        end
     end
 
     /*
@@ -983,7 +983,7 @@ end else begin
         */
         else if ((cur_state == RX_BIT_THREE) && zero_baud_counter == 1'b1)begin
         receive_byte_cnt <= receive_byte_cnt + 1'b1;
-end else begin
+        end else begin
         receive_byte_cnt <= receive_byte_cnt;
         end
     end
@@ -1005,7 +1005,7 @@ end else begin
         */
         else if (rx_len_wrda >= 11'd1440 && rx_wren == 1'b1) begin
             rx_frame_oversize <= 1'b1;
-end else if (cur_state == RX_FINISH) begin
+        end else if (cur_state == RX_FINISH) begin
             rx_frame_oversize <= 1'b0;
         end
     end

@@ -30,6 +30,23 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
 `timescale 1ns / 1ps
+    /*
+     模块职责与 A1 适配边界（B 方案老源码规范化移植）：
+     1. 本文件是老串口 IP 的 UART 接收→以太网发送顶层包装，向下例化 asy_uart_rx 完成
+     异步串行解码与 3.5 字符自适应断帧，再按 C_PIF_TYPE_GMII_AXIS 选择 GMII 输出
+     （eth_tx_top）或 AXIS 流输出（stream_eth_tx_top）；两者共用同一对字节/帧长 FIFO。
+     2. 时钟域划分：rx_clk_asyc（125M 统一域）驱动 UART 采样与 FIFO 写侧；axis_aclk 驱动
+     FIFO 读侧与下游封装；gmii_clk 仅在 GMII 路径使用。字节 FIFO 与帧长 FIFO 均用
+     rtl/common/async_fifo 完成跨时钟域传递，禁止把单拍多比特信号直接打拍过域。
+     3. 字节 FIFO 与帧长 FIFO 必须成对读取：帧长 FIFO 非空代表一帧已按 3.5 字符超时收齐，
+     下游先取帧长再按长度连续取字节，避免把半帧错误封装成 UDP 包。
+     4. DEC-12/13/14：单帧上限 1440B、通道缓存 2048B，越界整帧丢弃而不按字节丢弃；
+     该保护在 asy_uart_rx 内完成，本层只消费合法的帧长与字节。
+     5. DEC-45：uart_485_422_sel 仅作 485/422 接口兼容透传，RS-422 固定全双工，
+     本层不再做方向仲裁，方向控制仅存在于 asy_uart_tx / stream_uart_tx。
+     6. DEC-42 口径：A1 最终以太网侧只保留 GMII，本文件的 AXIS 分支保留用于老 IP 兼容，
+     后续按 DEC-42 清理流模式冗余通路时再统一裁剪。
+    */
 module uart_rx_eth_tx#(
         parameter integer C_S_AXI_DATA_WIDTH = 32,
         parameter integer C_S_AXI_ADDR_WIDTH = 7,
@@ -57,8 +74,12 @@ module uart_rx_eth_tx#(
     output wire         gmii_txd_er       ,
     input  wire  [2:0]  rframe_head_count ,
     input  wire  [2:0]  rframe_end_count  ,
-    input wire asy_asyc_switch,  //接收串口同步异步选择 1：同?? 0：异??
+    input wire asy_asyc_switch,  //接收串口同步异步选择 1：同步 0：异步
     input  wire  [31:0] delay_time        ,
+    /*
+     串口物理与配置接口：rx_in 为异步串行输入，uart_config 由寄存器直供 asy_uart_rx；
+     rs232_rst_n 为低有效复位，同时清状态机与双口 FIFO（DEC-13/32）。
+    */
     input  wire  [31:0] uart_config       ,
     //MAC port
     output wire         s_mac_en          ,
@@ -85,6 +106,11 @@ module uart_rx_eth_tx#(
     --------------------------------------------------------------------------------------------------------//
     */
 
+    /*
+     两组内部连线分别服务 GMII 与 AXIS 两条封装路径：
+     帧长 FIFO 与字节 FIFO 的读使能由所选分支回送，避免两条分支同时拉高同一读口；
+     帧长总线为 11bit，覆盖 2048B 通道缓存的最大计数值（DEC-13）。
+    */
     wire        rs232_fream_leng_empty_gmii;
     wire [10:0] rs232_fream_leng_gmii;
     wire        rs232_leng_rd_en_gmii;
@@ -110,6 +136,10 @@ module uart_rx_eth_tx#(
      gmii_uart
     --------------------------------------------------------------------------------------------------------//
     */
+    /*
+     接收核心例化：rx_fifo_clk 接 axis_aclk，使 FIFO 读侧与下游封装同域；
+     uart_mode 固定 0，因为 DEC-44 已将同步/异步选择改为上层编译期参数，本核心只解异步字节流。
+    */
 asy_uart_rx asy_uart_rx_inst(
     .uart_485_422_sel (uart_485_422_sel),
     .sys_clk          (rx_clk_asyc),
@@ -127,7 +157,15 @@ asy_uart_rx asy_uart_rx_inst(
     .rx_delay_time    (delay_time),
     .receive_byte_cnt (receive_byte_cnt)
     );
+    /*
+     GMII/AXIS 通路选择：两条分支互斥例化，各自把读 FIFO 的使能回送给 asy_uart_rx；
+     用 generate 而非运行时 mux 是为了让未选通分支的综合资源完全消失，避免双份 FIFO 读口竞争。
+    */
         generate
+    /*
+     封装路径选择：GMII 分支直接驱动 gmii_txd/dv/er，AXIS 分支输出 m_axis_tdata 流；
+     A1 最终按 DEC-42 只保留 GMII，流分支作为老 IP 兼容代码保留待后续清理。
+    */
             if (C_PIF_TYPE_GMII_AXIS == 1)begin
                 eth_tx_top eth_tx_top_inst(
                     .gmii_clk               (gmii_clk),
@@ -149,7 +187,7 @@ asy_uart_rx asy_uart_rx_inst(
                 );
             assign length_fifo_rden = rs232_leng_rd_en_gmii;
             assign data_fifo_rden   = rs232_data_rd_en_gmii;
-end else if (C_PIF_TYPE_GMII_AXIS == 0)begin
+        end else if (C_PIF_TYPE_GMII_AXIS == 0)begin
                 stream_eth_tx_top stream_eth_tx_top_inst(
                     .gmii_clk               (axis_aclk),
                     .gmii_rst_n             (axis_rstn),
@@ -178,7 +216,7 @@ end else if (C_PIF_TYPE_GMII_AXIS == 0)begin
                 );
             assign length_fifo_rden = rs232_leng_rd_en_stream;
             assign data_fifo_rden   = rs232_data_rd_en_stream;
-            end
+        end
 
     endgenerate
 
