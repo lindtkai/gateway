@@ -131,11 +131,11 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
      发送状态与数据通路：cur_state 只在控制通路复位，数据通路寄存器独立清零，
      降低复位网络扇出（§7.3.2）；tx_send 为两级同步后的「缓存非空」启动条件。
     */
-    reg  [3:0]  cur_state;      // 三段式 FSM 状态寄存器，复位回 TX_IDLE
-    reg         tx_rden;        // 发送 FIFO 单拍读使能，与 TX_DATA_READ 态对齐
-    wire [7:0]  tx_rdata;       // 发送 FIFO 读出的待发字节
-    reg  [7:0]  send_data;      // 逐位移位寄存器，LSB first 驱动 uart_tx
-    reg         tx_send;        // 缓存非空启动标志，IDLE 态据此进入 TX_DATA_READ
+    reg  [3:0]  cur_state;  // 三段式 FSM 状态寄存器，复位回 TX_IDLE
+    reg         tx_rden;    // 发送 FIFO 单拍读使能，与 TX_DATA_READ 态对齐
+    wire [7:0]  tx_rdata;   // 发送 FIFO 读出的待发字节
+    reg  [7:0]  send_data;  // 逐位移位寄存器，LSB first 驱动 uart_tx
+    reg         tx_send;    // 缓存非空启动标志，IDLE 态据此进入 TX_DATA_READ
 
     /*
      RS-485 方向时序三段分析（ DEC-45 仅影响 UART 物理层，不改变以太网侧）：

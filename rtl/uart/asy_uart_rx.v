@@ -230,12 +230,12 @@ module asy_uart_rx (
      （DEC-12/14），不按字节丢弃。char_bits_total 为单字符总位数，
      rx_frame_timeout 由二者与波特率分频派生。
     */
-    reg  [3:0] delay_50ms_cnt;  // 3.5 字符断帧超时计数（老信号名，语义已改，DEC-32）
-    reg  [3:0] char_bits_total; // 单字符总位数：1 起始 + 数据位 + 校验位 + 停止位
-    reg        cnt_start;       // 断帧超时使能，收到首字节后启动
-    wire       rx_data_fifo_full; // 2048B 字节 FIFO 写域满标志，触发整帧丢弃
-    wire       rx_fifo_wren;    // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
-    reg        rx_frame_oversize; // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
+    reg  [3:0] delay_50ms_cnt;     // 3.5 字符断帧超时计数（老信号名，语义已改，DEC-32）
+    reg  [3:0] char_bits_total;    // 单字符总位数：1 起始 + 数据位 + 校验位 + 停止位
+    reg        cnt_start;          // 断帧超时使能，收到首字节后启动
+    wire       rx_data_fifo_full;  // 2048B 字节 FIFO 写域满标志，触发整帧丢弃
+    wire       rx_fifo_wren;       // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
+    reg        rx_frame_oversize;  // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
 
     /*
     配置字段拆位：全部由锁存后的 uart_config_r 产生，保证一帧内参数稳定；
