@@ -36,7 +36,7 @@ A1 µ¥Í¨µÀ»º´æ¿Ú¾¶Îª 2048B£¨DEC-13£©£¬µ¥Ö¡ÉÏÏÞ 1440B£¨DEC-12£©£¬ÕûÖ¡¶ªÆú¶ø·ÇÖð×Ö½
      1. ±¾Ä£¿éÎ»ÓÚÀÏ´®¿Ú IP µÄÒÔÌ«Íø½ÓÊÕ²à£¬ÔÚ gmii_clk ÓòÍê³ÉÖ¡±ß½çÊ¶±ð¡¢Ä¿µÄ MAC ¹ýÂË¡¢
      UDP ÔØºÉÌáÈ¡£¬²¢°ÑÔØºÉ×Ö½ÚÓëÖ¡³¤·Ö±ðÐ´ÈëË«¿Ú FIFO£¬¹© rs232_clk ÓòµÄ´®¿Ú·¢ËÍ²à¶ÁÈ¡¡£
      2. Èë¿Ú×ÊÔ´±£»¤£º4096B ×Ö½Ú FIFO Ö»ÔÚÊ£Óà¿Õ¼ä ¡Ý 1518B£¨×î´óÖµÒÔÌ«ÍøÖ¡ + FCS£©Ê±²ÅÔÊÐí
-     Æô¶¯ÐÂÖ¡£¬·ñÔòÖ±½Ó½øÈë eth_rx_drop °ÑÕûÖ¡¶ªÆú£¬±ÜÃâ´óÖ¡Ð´µ½Ò»°ë°Ñ FIFO ³ÅÂúºó
+     Æô¶¯ÐÂÖ¡£¬·ñÔòÖ±½Ó½øÈë ETH_RX_STATE_DROP °ÑÕûÖ¡¶ªÆú£¬±ÜÃâ´óÖ¡Ð´µ½Ò»°ë°Ñ FIFO ³ÅÂúºó
      ºóÐøËùÓÐÖ¡¶¼²ÐÈ±£»drop_cnt ¼ÇÂ¼ÕâÀàÕûÖ¡¶ªÆúÊÂ¼þ£¬¹©ÉÏ²ã´íÎó·ÖÀàÍ³¼Æ¡£
      3. Ö¡±ß½çÓÉ gmii_rx_dv µÄÏÂ½µÑØ£¨fream_eof£©ÅÐ¶¨£»4 ¼¶´òÅÄ°Ñ gmii_rxd Óë gmii_rx_dv
      ¶ÔÆëµ½ rx_data_cnt µÄ¼ÆÊý½ÚÅÄ£¬Ê¹ºóÐø°´×Ö½ÚÆ«ÒÆ½âÎöÊ×²¿Ê±ÎÞÐèÔÙÒýÈë¶îÍâÑÓ³ÙÁ´¡£
@@ -78,11 +78,11 @@ module eth_rx_top(
      °Ñ¶ªÆú×ö³É¶ÀÁ¢×´Ì¬¶ø²»ÊÇÔÚ data Ì¬Ö±½ÓÇåÁã£¬ÊÇÎªÁËÈÃ·Ç±¾ MAC Ö¡Ò²ÄÜÊÕµ½ EOF ÔÙ°²È«»Øµ½¿ÕÏÐ£¬
      ²»»á°ÑÏÂÒ»Ö¡µÄÇ°µ¼×Ö½ÚÎóµ±×÷µ±Ç°Ö¡µÄÔØºÉ¡£
     */
-parameter eth_rx_idle = 3'd0,
-            eth_rx_sfd = 3'd1,
-            eth_rx_data = 3'd2,
-               eth_rx_drop = 3'd3,
-               eth_rx_finish = 3'd4;
+parameter ETH_RX_STATE_IDLE = 3'd0,
+            ETH_RX_STATE_SFD = 3'd1,
+            ETH_RX_STATE_DATA = 3'd2,
+               ETH_RX_STATE_DROP = 3'd3,
+               ETH_RX_STATE_FINISH = 3'd4;
 
     /*
      ÄÚ²¿¼Ä´æÆ÷·ÖÇøËµÃ÷£º
@@ -127,7 +127,7 @@ reg         fifo_rst;
     */
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
-    eth_recv_state <= eth_rx_idle;
+    eth_recv_state <= ETH_RX_STATE_IDLE;
         end else begin
     case (eth_recv_state)
     /*
@@ -135,24 +135,24 @@ always @(posedge gmii_clk)begin
      1518 ÊÇ±ê×¼ÒÔÌ«Íø×î´óÖ¡³¤£¨14 Í· + 1500 ÔØºÉ + 4 FCS£©£¬Ô¤ÁôÕûÖ¡¿Õ¼ä¿É±£Ö¤
      Ò»µ©¿ªÖ¡¾Í²»»áÒò FIFO Ð´Âú¶ø½Ø¶Ï£»ÈÝÁ¿²»×ãÔòÕû¸öÖ¡¶ªÆú£¬´ý EOF ºóÔÙ»Øµ½¿ÕÏÐ¡£
     */
-        eth_rx_idle:begin
+        ETH_RX_STATE_IDLE:begin
         if (gmii_rx_dv == 1 && 4096 - wr_data_count >= 1518)
-            eth_recv_state <= eth_rx_sfd;
+            eth_recv_state <= ETH_RX_STATE_SFD;
         else if (gmii_rx_dv == 1 && 4096 - wr_data_count < 1518)
-            eth_recv_state <= eth_rx_drop;
+            eth_recv_state <= ETH_RX_STATE_DROP;
         else
-            eth_recv_state <= eth_rx_idle;
+            eth_recv_state <= ETH_RX_STATE_IDLE;
                 end
 
     /*
      SFD ¼ì²â£º0xD5 ÊÇ IEEE 802.3 Ö¡ÆðÊ¼¶¨½ç·û£¬Ö»ÓÐÆ¥Åäºó²Å½øÈëÊý¾ÝÌ¬£¬
      ¿É¹ýÂËÇ°µ¼ÂëÖÐµÄÃ«´ÌÓëÏßÂ·¿ÕÏÐÔëÉù£»Î´Æ¥ÅäÊ±±£³ÖÔÚ SFD Ì¬¼ÌÐøËÑË÷¡£
     */
-        eth_rx_sfd:begin
+        ETH_RX_STATE_SFD:begin
         if (gmii_rx_dv == 1 && gmii_rxd == 8'hd5)
-            eth_recv_state <= eth_rx_data;
+            eth_recv_state <= ETH_RX_STATE_DATA;
         else
-            eth_recv_state <= eth_rx_sfd;
+            eth_recv_state <= ETH_RX_STATE_SFD;
                 end
 
     /*
@@ -160,31 +160,31 @@ always @(posedge gmii_clk)begin
      Ä¿µÄ MAC ²»·ûÊ±Á¢¿Ì×ª¶ªÆúÌ¬£¬Í£Ö¹Ð´ FIFO£¬µ«²»ÌáÇ°»Ø¿ÕÏÐ£¬
      ¶øÊÇ¼ÌÐøµÈµ½ EOF ²Å½áÊø£¬±ÜÃâ°Ñ±¾Ö¡Ê£Óà×Ö½ÚÎóÊ¶±ðÎªÏÂÒ»Ö¡µÄÖ¡Í·¡£
     */
-        eth_rx_data:begin
+        ETH_RX_STATE_DATA:begin
         if (fream_eof == 1)
-            eth_recv_state <= eth_rx_finish;
+            eth_recv_state <= ETH_RX_STATE_FINISH;
         else if (dst_mac != rs232_local_mac && rx_data_cnt >= 12)
-            eth_recv_state <= eth_rx_drop;
+            eth_recv_state <= ETH_RX_STATE_DROP;
         else
-          eth_recv_state <= eth_rx_data;
+          eth_recv_state <= ETH_RX_STATE_DATA;
                 end
 
     /*
      ¶ªÆúÌ¬Ö»¼à²â EOF£º´ËÌ¬²»ÍÆ½ø rx_data_cnt¡¢²»Ð´×Ö½Ú FIFO¡¢Ò²²»Ìá½»Ö¡³¤£¬
      ´Ó¶ø±£Ö¤ÉÏ²ãÖ¡³¤ FIFO ·Ç¿ÕÒ»¶¨¶ÔÓ¦Ò»Ö¡ÍêÕûÓÐÐ§ÔØºÉ£¨DEC-14 ÕûÖ¡¶ª°ü£©¡£
     */
-        eth_rx_drop:begin
+        ETH_RX_STATE_DROP:begin
         if (fream_eof == 1)
-            eth_recv_state <= eth_rx_finish;
+            eth_recv_state <= ETH_RX_STATE_FINISH;
         else
-          eth_recv_state <= eth_rx_drop;
+          eth_recv_state <= ETH_RX_STATE_DROP;
                 end
 
-        eth_rx_finish:begin
-        eth_recv_state <= eth_rx_idle;
+        ETH_RX_STATE_FINISH:begin
+        eth_recv_state <= ETH_RX_STATE_IDLE;
                 end
 
-        default:eth_recv_state <= eth_rx_idle;
+        default:eth_recv_state <= ETH_RX_STATE_IDLE;
             endcase
         end
     end
@@ -229,9 +229,9 @@ always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
     rx_data_cnt <= 11'd0;
         end else begin
-    if (eth_recv_state == eth_rx_idle)
+    if (eth_recv_state == ETH_RX_STATE_IDLE)
        rx_data_cnt <= 0;
-    else if (eth_recv_state == eth_rx_data && gmii_rx_dv_3 == 1)
+    else if (eth_recv_state == ETH_RX_STATE_DATA && gmii_rx_dv_3 == 1)
         rx_data_cnt <= rx_data_cnt + 1;
      else
        rx_data_cnt <= rx_data_cnt;
@@ -246,9 +246,9 @@ always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
     dst_mac <= 48'd0;
         end else begin
-    if (eth_recv_state == eth_rx_idle)
+    if (eth_recv_state == ETH_RX_STATE_IDLE)
        dst_mac <= 48'd0;
-    else if (eth_recv_state == eth_rx_data && gmii_rx_dv == 1 && rx_data_cnt <= 6)
+    else if (eth_recv_state == ETH_RX_STATE_DATA && gmii_rx_dv == 1 && rx_data_cnt <= 6)
         dst_mac[(6 - rx_data_cnt) * 8 - 1 -: 8] <= gmii_rxd;
      else
        dst_mac <= dst_mac;
@@ -263,11 +263,11 @@ always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
     udp_leng <= 16'd0;
         end else begin
-    if (eth_recv_state == eth_rx_idle)
+    if (eth_recv_state == ETH_RX_STATE_IDLE)
        udp_leng <= 16'd0;
-    else if (eth_recv_state == eth_rx_data && gmii_rx_dv == 1 && rx_data_cnt == 38)
+    else if (eth_recv_state == ETH_RX_STATE_DATA && gmii_rx_dv == 1 && rx_data_cnt == 38)
         udp_leng[15:8] <= gmii_rxd;
-    else if (eth_recv_state == eth_rx_data && gmii_rx_dv == 1 && rx_data_cnt == 39)
+    else if (eth_recv_state == ETH_RX_STATE_DATA && gmii_rx_dv == 1 && rx_data_cnt == 39)
         udp_leng[7:0] <= gmii_rxd;
      else
        udp_leng <= udp_leng;
@@ -285,7 +285,7 @@ always @(posedge gmii_clk)begin
      idle Ì¬ÇåÁã£¬±£Ö¤ EOF ÅÄÌá½»µ½Ö¡³¤ FIFO µÄÖµ¾ÍÊÇÏÂÓÎÓ¦¶ÁÈ¡µÄ×Ö½ÚÊý¡£
     */
     fream_length <= 11'd0;
-    else if (eth_recv_state == eth_rx_idle)
+    else if (eth_recv_state == ETH_RX_STATE_IDLE)
      fream_length <= 11'd0;
     else if (wr_data_en == 1)
     fream_length <= fream_length + 1;
@@ -297,8 +297,8 @@ always @(posedge gmii_clk)begin
      Ð´Ê¹ÄÜÓëÖ¡³¤Ìá½»£ºwr_data_en Í¬Ê±ÊÜ UDP ³¤¶ÈÓë×Ô¶¨Òå 4B Í·±ß½çÔ¼Êø£¬
      Ö»Ð´ÓÐÐ§Íø¹ØÊý¾Ý£»wr_length_en ÔÚ EOF ÅÄÇÒÖ¡³¤·Ç 0 Ê±Ìá½»£¬±£Ö¤ÉÏ²ã²»»á¶Áµ½ 0 ³¤¶È¿ÕÖ¡¡£
     */
-assign wr_data_en   = (eth_recv_state == eth_rx_data && rx_data_cnt >= 42 + 4 && rx_data_cnt < 42 + 4 + udp_leng - 8) ? gmii_rx_dv : 0;
-assign wr_length_en = (eth_recv_state == eth_rx_data && gmii_rx_dv == 0 && gmii_rx_dv_0 == 1 && fream_length != 0) ? 1 : 0;
+assign wr_data_en   = (eth_recv_state == ETH_RX_STATE_DATA && rx_data_cnt >= 42 + 4 && rx_data_cnt < 42 + 4 + udp_leng - 8) ? gmii_rx_dv : 0;
+assign wr_length_en = (eth_recv_state == ETH_RX_STATE_DATA && gmii_rx_dv == 0 && gmii_rx_dv_0 == 1 && fream_length != 0) ? 1 : 0;
 
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
@@ -361,7 +361,7 @@ eth_rx_length_fifo u_rx_length_fifo(
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)
     drop_cnt <= 0;
-    else if (eth_recv_state == eth_rx_drop && fream_eof == 1)
+    else if (eth_recv_state == ETH_RX_STATE_DROP && fream_eof == 1)
     drop_cnt <= drop_cnt + 1;
     else
     drop_cnt <= drop_cnt;

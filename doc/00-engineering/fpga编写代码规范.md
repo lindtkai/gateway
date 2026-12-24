@@ -6,7 +6,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v1.9 |
+| 版本 | v1.10 |
 | 生效日期 | 2026-11-07 |
 | **语言** | **只允许 Verilog-2005。SystemVerilog 与 VHDL 一律禁止（§1）** |
 | 适用范围 | `rtl/`（含 `rtl/ip/`、`rtl/uart/ip/`、`rtl/lib/`）、`sim/`、`prj/` 下所有以及新增的代码 |
@@ -26,6 +26,7 @@
 | v1.7 | 2026-12-24 | §14.3/§17 禁止保留 Vivado/ISE 空模板注释头与未加注释符的裸文本段落（PRB-019） |
 | v1.8 | 2026-12-24 | §4.3/§17 明确声明块行尾 `,`/`;` 紧跟标识符、禁止填空格拉齐标点，无位宽声明需补齐位宽列以对齐标识符列（PRB-020） |
 | v1.9 | 2026-12-25 | §4.3/§17 明确端口映射、端口/内部声明、参数/`localparam`、`assign` 的**行尾 `//` 注释必须按连续块对齐到同一列**，禁止按各自代码长度随意错落（PRB-025） |
+| v1.10 | 2026-12-24 | §3.1/§11/§17 强制状态机寄存器与状态编码常量均须含 `state`/`STATE`，编码统一 `<PREFIX>_STATE_<NAME>`；全库 6 个状态机 477 处状态常量改名（PRB-026） |
 
 ---
 
@@ -88,7 +89,7 @@
 | `always_ff @(posedge clk)` | `always @(posedge clk)` |
 | `always_comb` | `always @(*)` |
 | `always_latch` | **不允许**。改造逻辑消除 latch（§6.3） |
-| `typedef enum {IDLE, RUN} state_t;` | `localparam [1:0] S_IDLE = 2'd0;` …（§11.2） |
+| `typedef enum {IDLE, RUN} state_t;` | `localparam [1:0] FSM_STATE_IDLE = 2'd0;` …（§11.2） |
 | `interface` 封装总线 | 端口逐个列全，或 `include` 头文件里的 `` `define ``/`parameter` |
 | `$bits(x)` | `$size(x)`，或直接写 `parameter` 位宽 |
 | `unique case` / `priority case` / `casez` 之外的 `case inside` | 普通 `case` + `default` |
@@ -144,7 +145,7 @@
 | 实例名 | 小写，`u_<模块名简写>` | `u_rx`, `u_fifo_tx` | `inst1`, `U1` |
 | 信号 | 小写 + 下划线 | `data_valid` | `DataValid`, `dv` |
 | 参数 | `UPPER_SNAKE_CASE` | `DATA_WIDTH` | `dataWidth`, `dw` |
-| 常量/localparam | `UPPER_SNAKE_CASE` | `S_IDLE`, `BAUD_DIV` | `idle`, `Idle` |
+| 常量/localparam | `UPPER_SNAKE_CASE` | `RX_STATE_IDLE`, `BAUD_DIV` | `idle`, `Idle` |
 | 宏 | `UPPER_SNAKE_CASE` | `` `SIM_EN `` | `` `simEn `` |
 | 低有效信号 | 加 `_n` 后缀 | `rst_n`, `cs_n` | `rst`, `rstN` |
 | 时钟 | `clk_<域>` | `clk_sys`, `clk_125m` | `clk`, `clock`, `clk1` |
@@ -153,7 +154,8 @@
 | 使能 | `_en` | `wr_en` | `we`, `write_enable` |
 | 有效/就绪 | 统一 `_valid` / `_ready` | `din_valid`, `din_ready` | `vld`, `rdy`, `ack_n` |
 | 计数器 | `_cnt` | `bit_cnt` | `i`, `counter`, `count1` |
-| 状态机寄存器 | `cur_state` / `nxt_state` | — | `state`, `cs`, `ns` |
+| 状态机寄存器 | 必须含 `state`；三段式用 `cur_state` / `nxt_state`，多状态机加模块前缀 `<prefix>_cur_state` / `<prefix>_nxt_state` | `cur_state`, `ethtx_cur_state` | `cs`, `ns`, `fsm`, `curr` |
+| 状态编码常量 | 必须含 `STATE`，统一 `<PREFIX>_STATE_<NAME>` 全大写（§11.3.1） | `RX_STATE_IDLE`, `ETH_TX_STATE_HEAD_SEND` | `RX_IDLE`, `S_IDLE`, `eth_tx_idle`, `idle` |
 
 ### 3.2 命名禁区
 
@@ -220,9 +222,9 @@ module uart_rx #(
     output reg        rx_valid      // 字节有效脉冲，单拍
 );
 
-localparam [3:0] S_IDLE    = 4'd0;  // 等待起始位
-localparam [3:0] S_HEADER  = 4'd1;  // 解析帧头
-localparam [3:0] S_PAYLOAD = 4'd2;  // 接收净荷
+localparam [3:0] UART_STATE_IDLE    = 4'd0;  // 等待起始位
+localparam [3:0] UART_STATE_HEADER  = 4'd1;  // 解析帧头
+localparam [3:0] UART_STATE_PAYLOAD = 4'd2;  // 接收净荷
 ```
 
 **禁止**下列写法：
@@ -333,9 +335,9 @@ uart_rx #(
 always @(*) begin
     nxt_state = cur_state;      // 默认保持
     case (cur_state)
-        S_IDLE : if (start) nxt_state = S_RUN;
-        S_RUN  : if (done)  nxt_state = S_IDLE;
-        default: nxt_state = S_IDLE;
+        UART_STATE_IDLE : if (start) nxt_state = UART_STATE_RUN;
+        UART_STATE_RUN  : if (done)  nxt_state = UART_STATE_IDLE;
+        default         :           nxt_state = UART_STATE_IDLE;
     endcase
 end
 ```
@@ -555,7 +557,7 @@ end
 | 段 | 内容 | 赋值 |
 | --- | --- | --- |
 | ① 状态寄存器 | `cur_state <= nxt_state` | 时序 `<=` |
-| ② 次态逻辑 | 组合，`default` 必须回到 `S_IDLE` 或安全态 | 组合 `=` |
+| ② 次态逻辑 | 组合，`default` 必须回到 `FSM_STATE_IDLE` 或安全态 | 组合 `=` |
 | ③ 输出逻辑 | **优先时序输出**（避免组合毛刺送到模块外部） | 时序 `<=` |
 
 ### 11.2 FSM 模板
@@ -564,10 +566,10 @@ end
 //-----------------------------------------------------------------------------
 // 状态编码
 //-----------------------------------------------------------------------------
-localparam [1:0] S_IDLE  = 2'd0;
-localparam [1:0] S_START = 2'd1;
-localparam [1:0] S_DATA  = 2'd2;
-localparam [1:0] S_STOP  = 2'd3;
+localparam [1:0] FSM_STATE_IDLE  = 2'd0;
+localparam [1:0] FSM_STATE_START = 2'd1;
+localparam [1:0] FSM_STATE_DATA  = 2'd2;
+localparam [1:0] FSM_STATE_STOP  = 2'd3;
 
 reg [1:0] cur_state;
 reg [1:0] nxt_state;
@@ -577,7 +579,7 @@ reg [1:0] nxt_state;
 //-----------------------------------------------------------------------------
 always @(posedge clk_sys) begin
     if (!rst_n) begin
-        cur_state <= S_IDLE;
+        cur_state <= FSM_STATE_IDLE;
     end else begin
         cur_state <= nxt_state;
     end
@@ -589,11 +591,11 @@ end
 always @(*) begin
     nxt_state = cur_state;                  // 默认保持，防 latch
     case (cur_state)
-        S_IDLE  : if (start_pulse)        nxt_state = S_START;
-        S_START :                         nxt_state = S_DATA;
-        S_DATA  : if (bit_cnt == 3'd7)    nxt_state = S_STOP;
-        S_STOP  :                         nxt_state = S_IDLE;
-        default :                         nxt_state = S_IDLE;
+        FSM_STATE_IDLE  : if (start_pulse)     nxt_state = FSM_STATE_START;
+        FSM_STATE_START :                      nxt_state = FSM_STATE_DATA;
+        FSM_STATE_DATA  : if (bit_cnt == 3'd7) nxt_state = FSM_STATE_STOP;
+        FSM_STATE_STOP  :                      nxt_state = FSM_STATE_IDLE;
+        default         :                      nxt_state = FSM_STATE_IDLE;
     endcase
 end
 
@@ -604,7 +606,7 @@ always @(posedge clk_sys) begin
     if (!rst_n) begin
         rx_valid <= 1'b0;
     end else begin
-        rx_valid <= (cur_state == S_STOP);
+        rx_valid <= (cur_state == FSM_STATE_STOP);
     end
 end
 ```
@@ -613,7 +615,7 @@ end
 
 | 规则 | 要求 |
 | --- | --- |
-| 11.3.1 | 状态编码用 `localparam`，禁止裸数字（`case (cur_state) 2'd1:` 是违规） |
+| 11.3.1 | 状态编码用 `localparam`，必须含 `STATE` 并统一 `<PREFIX>_STATE_<NAME>`，禁止裸数字（`case (cur_state) 2'd1:` 是违规） |
 | 11.3.2 | `case` 必须有 `default`，且 `default` 必须落到**安全状态**（通常是 IDLE），不能落到中间态 |
 | 11.3.3 | 单 bit 编码用于小状态机（≤ 8 态，追求速度）；`gray`/`one-hot` 用于大状态机（FPGA 上 one-hot 天然友好，状态 > 8 时优先 one-hot） |
 | 11.3.4 | 状态数量 ≤ 16 时用 `[3:0]`，编码值留余量便于扩展；禁止 `[N:1]` 这种 `$clog2` 精确位宽（加态就改位宽，易漏改） |
@@ -854,7 +856,7 @@ exit $rc
 - [ ] 复位低有效、统一同步复位，数据通路未复位
 - [ ] 跨域信号全部经 `rtl/common/` 的同步器，有 `_sync` 后缀和注释
 - [ ] 所有字面量带位宽基数，无裸数字
-- [ ] 状态机三段式，`localparam` 编码，`default` 回安全态，有超时保护
+- [ ] 状态机三段式；状态寄存器与状态编码常量均含 `state`/`STATE`（`<PREFIX>_STATE_<NAME>`），`localparam` 编码，`default` 回安全态，有超时保护（§3.1、§11）
 - [ ] 无 §13 禁区写法（`#delay`、`initial`、不可综合循环等）
 - [ ] **能用官方 IP 的已用官方 IP**（FIFO/BRAM/时钟管理/DSP/GT/MAC 等）；未用时 wrapper 头已写明理由（§12.3.1、§12.3.2）
 - [ ] 可复用的 IP 源码已复用而非重写；复用的源码目录有 `source.md`，文件头注明来源与版本（§12.3.3、§12.3.6–12.3.8）

@@ -256,7 +256,7 @@ module tb_axi_eth2uart_uart2eth;
      GMII 帧注入（ETH->UART）-帧布局由 eth_rx_top 的字节偏移决定：
      - 7 字节前导 0x55 + 1 字节 SFD 0xD5：idle->sfd->data 两次状态转移；
      - 字节 0..5 为目的 MAC：须与寄存器 src_mac 组装的 rs232_local_mac 相同，
-       否则 eth_rx_top 在 rx_data_cnt>=12 时转入 eth_rx_drop 整帧丢弃；
+       否则 eth_rx_top 在 rx_data_cnt>=12 时转入 ETH_RX_STATE_DROP 整帧丢弃；
      - 字节 38/39 为 UDP 长度（大端），决定有效载荷右边界；
      - 字节 42..45 为 A1 网关 4 字节头，字节 46 起才是净荷；
      - EOF 后拉低 gmii_rx_dv 单拍，提交帧长 FIFO 并交给 frame_tx_asyc
@@ -274,7 +274,7 @@ module tb_axi_eth2uart_uart2eth;
             udp_len = udp_payload + 8;
             /*
              前导与定界符：eth_rx_top 在 idle 态只要 gmii_rx_dv=1 即进入
-             eth_rx_sfd，并在该态等待 0xD5 才进入 eth_rx_data；7 字节 0x55
+             ETH_RX_STATE_SFD，并在该态等待 0xD5 才进入 ETH_RX_STATE_DATA；7 字节 0x55
              用于模拟真实 MAC 的载波/时钟恢复序列，使 SFD 出现在稳定的
              数据流中，避免线路毛刺被误判为帧起始。
             */
@@ -282,9 +282,9 @@ module tb_axi_eth2uart_uart2eth;
                 eth_send_byte(8'h55);
             eth_send_byte(8'hd5);
             /*
-             目的 MAC 过滤：eth_rx_top 在 eth_rx_data 态按 gmii_rxd 到达顺序
+             目的 MAC 过滤：eth_rx_top 在 ETH_RX_STATE_DATA 态按 gmii_rxd 到达顺序
              从高位到低位组装 48bit dst_mac，收满 6 字节后（rx_data_cnt>=12）
-             与 rs232_local_mac 比较；不匹配则转入 eth_rx_drop 并等待 EOF，
+             与 rs232_local_mac 比较；不匹配则转入 ETH_RX_STATE_DROP 并等待 EOF，
              本帧不写字节 FIFO 也不提交帧长，实现整帧丢弃（DEC-14）。
             */
             eth_send_byte(8'hC0);

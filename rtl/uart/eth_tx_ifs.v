@@ -18,7 +18,7 @@ v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功
 =============================================================================
 */
 /*
-【模块设计说明】GMII 发送帧间隙与 MAC 封装模块：三段式 FSM（ETHTX_IDLE/TRANS/END）管理帧发送起止，
+【模块设计说明】GMII 发送帧间隙与 MAC 封装模块：三段式 FSM（ETHTX_STATE_IDLE/TRANS/END）管理帧发送起止，
 在 TRANS 态逐字节读发送 FIFO 并送 MAC 组包，END 态收尾并释放发送占用；eth_tx_count_o 统计已发送帧数。
 老源码 eth_tx_count_o 递增条件误写为 END && IDLE（恒假），已修正为 END，避免帧计数永远为零（§14.3）。
 */
@@ -65,7 +65,7 @@ v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功
      4. 输出打拍对齐：gmii_txd_o 由 ethtx_cur_state_dly1 选通，比 gmii_txd_dv_o
      慢一拍，正好与 crc_chksum 组合结果和寄存后的 gmii_txd 对齐；
      若不做状态延迟，FCS 替换会与数据拍错位 1 字节。
-     5. 三段式 FSM：ETHTX_IDLE → ETHTX_TRANS → ETHTX_END → ETHTX_IDLE；
+     5. 三段式 FSM：ETHTX_STATE_IDLE → ETHTX_STATE_TRANS → ETHTX_STATE_END → ETHTX_STATE_IDLE；
      END 态计数 ETH_FRAME_INTERVAL=12 拍后释放，满足 IEEE 802.3 最小帧间隔。
      6. 统计计数 eth_tx_count_o 在 END 态每帧加一，eth_tx_count_clr_i 高时清零，
      供上层端口统计寄存器读清零（DEC-20）。
@@ -112,9 +112,9 @@ parameter  ETH_FRAME_INTERVAL   = 12;
 parameter  DATA_FIFO_DATA_WIDTH = 8;
 parameter  INFO_FIFO_DATA_WIDTH = 8;
 
-localparam [3:0] ETHTX_IDLE = 4'd0;   // 空闲，等待发送启动
-localparam [3:0] ETHTX_TRANS = 4'd1;  // 逐字节发送 GMII 数据
-localparam [3:0] ETHTX_END = 4'd2;    // 帧尾处理，释放发送占用
+localparam [3:0] ETHTX_STATE_IDLE = 4'd0;   // 空闲，等待发送启动
+localparam [3:0] ETHTX_STATE_TRANS = 4'd1;  // 逐字节发送 GMII 数据
+localparam [3:0] ETHTX_STATE_END = 4'd2;    // 帧尾处理，释放发送占用
 
 wire  ethrx_condition_idle2trans;
 wire  ethrx_condition_trans2end;
@@ -162,7 +162,7 @@ always @(posedge gmii_clk) begin
     if (!gmii_rst_n)begin
     ethtx_end_cnt <= 8'h0;
         end else begin
-    if (ethtx_cur_state == ETHTX_END)begin
+    if (ethtx_cur_state == ETHTX_STATE_END)begin
         if (ethtx_end_cnt == ETH_FRAME_INTERVAL)
         ethtx_end_cnt <= ethtx_end_cnt;
         else
@@ -176,20 +176,20 @@ always @(posedge gmii_clk) begin
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)
     rs232_leng_reg <= 16'd0;
-    else if (ethtx_cur_state == ETHTX_END)
+    else if (ethtx_cur_state == ETHTX_STATE_END)
     rs232_leng_reg <= 16'd0;
     else if (tx_start == 1)
     rs232_leng_reg = eth_info_i;
     end
 
     /*
-     FSM 第 ① 段：异步低有效复位直接回 ETHTX_IDLE，使 PHY 发送线在无时钟/复位期间
+     FSM 第 ① 段：异步低有效复位直接回 ETHTX_STATE_IDLE，使 PHY 发送线在无时钟/复位期间
      保持 DV=0；中间态不允许异步复位到非安全态，防止产生半截帧。
     */
-    // FSM 第 ① 段：状态寄存器，低有效复位回安全态 ETHTX_IDLE（§11.1）
+    // FSM 第 ① 段：状态寄存器，低有效复位回安全态 ETHTX_STATE_IDLE（§11.1）
     always @(posedge gmii_clk or negedge gmii_rst_n) begin
         if (!gmii_rst_n)
-            ethtx_cur_state <= ETHTX_IDLE;
+            ethtx_cur_state <= ETHTX_STATE_IDLE;
         else
             ethtx_cur_state <= ethtx_nxt_state;
     end
@@ -203,12 +203,12 @@ always @(posedge gmii_clk)begin
      防组合锁存器；各态均有确定出口，不会在 TRANS 态因 FIFO 短暂为空而永久挂起。
     */
     always @(*) begin
-        ethtx_nxt_state = ETHTX_IDLE;
+        ethtx_nxt_state = ETHTX_STATE_IDLE;
         case (ethtx_cur_state)
-            ETHTX_IDLE : if (tx_start == 1) ethtx_nxt_state = ETHTX_TRANS;
-            ETHTX_TRANS : if (ethrx_condition_trans2end) ethtx_nxt_state = ETHTX_END;
-        ETHTX_END : if (ethrx_condition_end2idle) ethtx_nxt_state = ETHTX_IDLE;
-            default : ethtx_nxt_state = ETHTX_IDLE;
+            ETHTX_STATE_IDLE : if (tx_start == 1) ethtx_nxt_state = ETHTX_STATE_TRANS;
+            ETHTX_STATE_TRANS : if (ethrx_condition_trans2end) ethtx_nxt_state = ETHTX_STATE_END;
+        ETHTX_STATE_END : if (ethrx_condition_end2idle) ethtx_nxt_state = ETHTX_STATE_IDLE;
+            default : ethtx_nxt_state = ETHTX_STATE_IDLE;
         endcase
     end
 
@@ -220,9 +220,9 @@ always @(posedge gmii_clk) begin
     */
     eth_tx_cnt <= 16'd0;
         end else begin
-    if (ethtx_cur_state == ETHTX_IDLE)
+    if (ethtx_cur_state == ETHTX_STATE_IDLE)
       eth_tx_cnt <= 16'd0;
-    else if (ethtx_cur_state == ETHTX_TRANS)
+    else if (ethtx_cur_state == ETHTX_STATE_TRANS)
         eth_tx_cnt <= eth_tx_cnt + 1;
     else
         eth_tx_cnt <= eth_tx_cnt;
@@ -233,13 +233,13 @@ always @(posedge gmii_clk) begin
      FIFO 读使能在 TRANS 态且非空时有效；空标志一起参与判决是为了避免
      上游尚未写入首字节时读空产生无效数据，等数据齐备后自然续发。
     */
-assign data_fifo_rd_en = (ethtx_cur_state == ETHTX_TRANS && eth_tx_fifo_empty == 0) ? 1 : 0;
+assign data_fifo_rd_en = (ethtx_cur_state == ETHTX_STATE_TRANS && eth_tx_fifo_empty == 0) ? 1 : 0;
 
 always @(posedge gmii_clk) begin
     if (!gmii_rst_n) begin
     udp_chksum_rd_o <= 1'b0;
         end else begin
-    if (ethtx_cur_state == ETHTX_TRANS)begin
+    if (ethtx_cur_state == ETHTX_STATE_TRANS)begin
         case (eth_tx_cnt)
         UDP_CHKSUM_INDEX + 0: begin
             udp_chksum_rd_o <= 1'b1;
@@ -269,7 +269,7 @@ always @(posedge gmii_clk) begin
     gmii_txd_dv <= 1'b0;
     gmii_txd <= 8'h0;
         end else begin
-    if (ethtx_cur_state == ETHTX_TRANS)begin
+    if (ethtx_cur_state == ETHTX_STATE_TRANS)begin
         case (eth_tx_cnt)
         UDP_CHKSUM_INDEX : begin
             gmii_txd_dv <= 1'b1;
@@ -304,7 +304,7 @@ always @(posedge gmii_clk) begin
     gmii_crc_en <= 1'b0;
     reset_crc <= 1'b0;
         end else begin
-    if (ethtx_cur_state == ETHTX_TRANS)begin
+    if (ethtx_cur_state == ETHTX_STATE_TRANS)begin
         case (eth_tx_cnt)
         0: begin
             gmii_crc_en <= 1'b0;
@@ -345,7 +345,7 @@ always @(posedge gmii_clk)begin
     if (!gmii_rst_n) begin
     gmii_txd_o <= 8'h0;
         end else begin
-    if (ethtx_cur_state_dly1 == ETHTX_TRANS)begin
+    if (ethtx_cur_state_dly1 == ETHTX_STATE_TRANS)begin
         case (eth_tx_cnt)
         crc_chksum_index + 1: gmii_txd_o <= gmii_crc [7:0];
         crc_chksum_index + 2: gmii_txd_o <= gmii_crc [15:8];
@@ -379,7 +379,7 @@ always @(posedge gmii_clk) begin
     if (eth_tx_count_clr_i == 1)
         eth_tx_count_o <= 32'h0;
     // 帧尾态计数一帧：老源码此处误写 END && IDLE 恒假条件，已修正为 END（§14.3）
-    else if (ethtx_cur_state == ETHTX_END)
+    else if (ethtx_cur_state == ETHTX_STATE_END)
         eth_tx_count_o <= eth_tx_count_o + 1'b1;
         end
     end

@@ -53,7 +53,7 @@ v1.1  2026-12-24  lindt  按《fpga编写代码规范》v1.4 整改：端口/参数按列对齐、
 10. 时序块清单（时钟域 / 复位 / 输出）：
   uart_rx_r0/r2       ：sys_clk 异步复位，两级同步输出；
   cur_state           ：sys_clk 异步复位，FSM 状态寄存器；
-  uart_config_r       ：sys_clk 异步复位，仅在 RX_IDLE 锁存配置；
+  uart_config_r       ：sys_clk 异步复位，仅在 RX_STATE_IDLE 锁存配置；
   rx_wrda             ：sys_clk 异步复位，8bit 移位组装寄存器；
   rx_wren             ：sys_clk 异步复位，单拍字节写脉冲；
   calc_parity/err     ：sys_clk 异步复位，逐位异或校验与单拍错标志；
@@ -104,11 +104,11 @@ module asy_uart_rx (
     input wire sys_rst_n,    // 低有效复位，同时将双口 FIFO 清零
 
     /*
-    上层配置与物理输入：uart_config 在 RX_IDLE 锁存，uart_mode / rx_delay_time 仅保留
+    上层配置与物理输入：uart_config 在 RX_STATE_IDLE 锁存，uart_mode / rx_delay_time 仅保留
     老接口兼容（断帧已改为 3.5 字符自适应，DEC-32），uart_rx 为外部异步串行电平
     */
     input wire uart_485_422_sel,      // 保留上层接口兼容；422 固定全双工，RX 侧不参与方向控制（DEC-45）
-    input wire [31:0] uart_config,    // 波特率/数据位/校验/停止位配置字，仅在 RX_IDLE 锁存避免中途变参
+    input wire [31:0] uart_config,    // 波特率/数据位/校验/停止位配置字，仅在 RX_STATE_IDLE 锁存避免中途变参
     input wire [31:0] uart_mode,      // 保留上层模式字兼容，本核心只处理异步字节流
     input wire uart_rx,               // 物理层串行输入，低电平为起始位
     input wire rx_data_rden,          // 上层读字节 FIFO 使能
@@ -132,34 +132,34 @@ module asy_uart_rx (
     /*
     状态编码用 4 位 localparam（§11.3.4）：16 个状态覆盖起始位半比特确认、
     8 个逐位采样态、校验/1~2 停止位、写 FIFO 瞬时态与 3.5 字符断帧瞬时态；
-    RX_BREAK 保留老编码位不删，避免后续状态数值与老源码调试波形错位
+    RX_STATE_BREAK 保留老编码位不删，避免后续状态数值与老源码调试波形错位
     */
-    localparam [3:0] RX_BIT_START = 4'h0;   // 起始位半比特确认，过滤毛刺
+    localparam [3:0] RX_STATE_BIT_START = 4'h0;   // 起始位半比特确认，过滤毛刺
     /*
-      RX_BIT_START：进入=检测到 uart_rx 下降沿；退出=半比特处仍为低则进首数据位，
-                     否则判毛刺回 RX_IDLE，避免干扰脉冲启动整帧接收
+      RX_STATE_BIT_START：进入=检测到 uart_rx 下降沿；退出=半比特处仍为低则进首数据位，
+                     否则判毛刺回 RX_STATE_IDLE，避免干扰脉冲启动整帧接收
     */
-    localparam [3:0] RX_BIT_ZERO = 4'h1;   // 采样第 1 个数据位
-    //   RX_BIT_ZERO~RX_BIT_SEVEN：每拍 zero_baud_counter 推进一位，按 data_bits 跳过多余位
-    localparam [3:0] RX_BIT_ONE = 4'h2;    // 采样第 2 个数据位
-    localparam [3:0] RX_BIT_TWO = 4'h3;    // 采样第 3 个数据位
-    localparam [3:0] RX_BIT_THREE = 4'h4;  // 采样第 4 个数据位
-    localparam [3:0] RX_BIT_FOUR = 4'h5;   // 采样第 5 个数据位
-    localparam [3:0] RX_BIT_FIVE = 4'h6;   // 采样第 6 个数据位
-    localparam [3:0] RX_BIT_SIX = 4'h7;    // 采样第 7 个数据位
-    localparam [3:0] RX_BIT_SEVEN = 4'h8;  // 采样第 8 个数据位（5~6 数据位时提前跳转）
-    localparam [3:0] RX_PARITY = 4'h9;     // 校验位采样并比对
-    //   RX_PARITY：仅 use_parity=1 时进入，在整比特中心比对校验位并置 parity_err 脉冲
-    localparam [3:0] RX_STOP = 4'ha;   // 第 1 停止位采样，检测帧错
-    //   RX_STOP / RX_SECOND_STOP：停止位为低即判帧错并放弃本字节，为高才允许写 FIFO
-    localparam [3:0] RX_SECOND_STOP = 4'hb;  // 第 2 停止位采样（dblstop 使能时）
-    localparam [3:0] RX_WR_FIFO = 4'hc;      // 字符完整，写入字节 FIFO 并递增帧长
-    //   RX_WR_FIFO：瞬时态，仅停留一拍，发出 rx_wren 单拍脉冲后无条件回 RX_IDLE
-    localparam [3:0] RX_BREAK = 4'hd;  // 保留老编码，未使用；default 回安全态
-    localparam [3:0] RX_IDLE = 4'he;   // 空闲态，等待起始位或 3.5 字符断帧
-    //   RX_IDLE：既等待新字符起始下降沿，也检测字符间隔超时；锁存配置字只在此态进行
-    localparam [3:0] RX_FINISH = 4'hf;   // 帧结束，提交帧长 FIFO
-    //   RX_FINISH：瞬时态，由 3.5 字符超时触发，清断帧/帧长/越界标志后回 RX_IDLE
+    localparam [3:0] RX_STATE_BIT_ZERO = 4'h1;   // 采样第 1 个数据位
+    //   RX_STATE_BIT_ZERO~RX_STATE_BIT_SEVEN：每拍 zero_baud_counter 推进一位，按 data_bits 跳过多余位
+    localparam [3:0] RX_STATE_BIT_ONE = 4'h2;    // 采样第 2 个数据位
+    localparam [3:0] RX_STATE_BIT_TWO = 4'h3;    // 采样第 3 个数据位
+    localparam [3:0] RX_STATE_BIT_THREE = 4'h4;  // 采样第 4 个数据位
+    localparam [3:0] RX_STATE_BIT_FOUR = 4'h5;   // 采样第 5 个数据位
+    localparam [3:0] RX_STATE_BIT_FIVE = 4'h6;   // 采样第 6 个数据位
+    localparam [3:0] RX_STATE_BIT_SIX = 4'h7;    // 采样第 7 个数据位
+    localparam [3:0] RX_STATE_BIT_SEVEN = 4'h8;  // 采样第 8 个数据位（5~6 数据位时提前跳转）
+    localparam [3:0] RX_STATE_PARITY = 4'h9;     // 校验位采样并比对
+    //   RX_STATE_PARITY：仅 use_parity=1 时进入，在整比特中心比对校验位并置 parity_err 脉冲
+    localparam [3:0] RX_STATE_STOP = 4'ha;   // 第 1 停止位采样，检测帧错
+    //   RX_STATE_STOP / RX_STATE_SECOND_STOP：停止位为低即判帧错并放弃本字节，为高才允许写 FIFO
+    localparam [3:0] RX_STATE_SECOND_STOP = 4'hb;  // 第 2 停止位采样（dblstop 使能时）
+    localparam [3:0] RX_STATE_WR_FIFO = 4'hc;      // 字符完整，写入字节 FIFO 并递增帧长
+    //   RX_STATE_WR_FIFO：瞬时态，仅停留一拍，发出 rx_wren 单拍脉冲后无条件回 RX_STATE_IDLE
+    localparam [3:0] RX_STATE_BREAK = 4'hd;  // 保留老编码，未使用；default 回安全态
+    localparam [3:0] RX_STATE_IDLE = 4'he;   // 空闲态，等待起始位或 3.5 字符断帧
+    //   RX_STATE_IDLE：既等待新字符起始下降沿，也检测字符间隔超时；锁存配置字只在此态进行
+    localparam [3:0] RX_STATE_FINISH = 4'hf;   // 帧结束，提交帧长 FIFO
+    //   RX_STATE_FINISH：瞬时态，由 3.5 字符超时触发，清断帧/帧长/越界标志后回 RX_STATE_IDLE
 
     /*
      错误与中断状态寄存器按「脉冲 → 锁存 → 寄存」分层：
@@ -178,11 +178,11 @@ module asy_uart_rx (
        [23:0] 波特率分频 = 125M/baud，默认 1085 对应 115200bps；
        [24]   奇/偶校验选择（1=奇、0=偶），仅 use_parity=1 时生效；
        [25]   固定校验位电平（1=mark、0=space），仅 fixd_parity=1 时生效；
-       [26]   校验使能，决定 RX_PARITY 态与断帧字符位数是否加 1；
-       [27]   双停止位使能，决定 RX_SECOND_STOP 态是否进入；
+       [26]   校验使能，决定 RX_STATE_PARITY 态与断帧字符位数是否加 1；
+       [27]   双停止位使能，决定 RX_STATE_SECOND_STOP 态是否进入；
        [29:28] 数据位编码 00=8、01=7、10=6、11=5；
        [30]   中断使能，屏蔽 int_uart；[31] 保留。
-     配置字仅在 RX_IDLE 锁存为 uart_config_r，保证一帧内波特率与帧格式原子生效，
+     配置字仅在 RX_STATE_IDLE 锁存为 uart_config_r，保证一帧内波特率与帧格式原子生效，
      避免软件在字节中途改写造成同一帧前后采样节拍不一致。
     */
     wire        fifo_reset;         // sys_rst_n 取反，两路双口 FIFO 写/读侧共用低有效复位
@@ -190,15 +190,15 @@ module asy_uart_rx (
     wire [27:0] break_condition;    // 16×bsp_cnt，连续无跳变达此值才判 Break 并清 recv_en
     wire [27:0] half_baud;          // bsp_cnt/2 - 1，起始位半比特二次确认的倒计数预装值
     wire [1:0]  data_bits;          // 数据位编码，决定每帧采样位数与 3.5 字符断帧基数
-    wire        use_parity;         // 校验使能，决定 RX_PARITY 态是否进入
+    wire        use_parity;         // 校验使能，决定 RX_STATE_PARITY 态是否进入
     wire        parity_odd;         // 奇/偶校验极性，与发送端 asy_uart_tx 语义一致
     wire        fixd_parity;        // 固定校验电平使能，按 mark/space 直接比对线路
-    wire        dblstop;            // 双停止位使能，决定是否进入 RX_SECOND_STOP
+    wire        dblstop;            // 双停止位使能，决定是否进入 RX_STATE_SECOND_STOP
     wire [23:0] bsp_cnt;            // 软件直写的 125M/baud 分频值，所有波特率派生量的唯一来源
     wire        int_enable;         // 中断总使能，屏蔽帧到达/滞留超时/溢出中断
     reg  [19:0] int_cnt;            // 帧长 FIFO 滞留超时计数，满 10000 拍触发中断防漏读
     reg         parity_err_r;       // 按帧汇总的校验错，帧长提交时供上层读清零
-    reg  [31:0] uart_config_r;      // 仅在 RX_IDLE 锁存的软件配置字，整帧参数原子生效
+    reg  [31:0] uart_config_r;      // 仅在 RX_STATE_IDLE 锁存的软件配置字，整帧参数原子生效
     reg  [27:0] baud_counter;       // 预装式波特率倒计数，减到 1 产生整比特采样中心
     reg         zero_baud_counter;  // 采样中心单拍脉冲，驱动所有 RX_* 等待态推进（§11）
 
@@ -210,10 +210,10 @@ module asy_uart_rx (
     */
     reg         rx_wren;           // 单拍字节写脉冲，与 rx_wrda 有效拍对齐
     reg  [7:0]  rx_wrda;           // 8bit 移位组装寄存器，LSB first
-    reg         rx_len_wren;       // 帧长 FIFO 单拍写使能，仅 RX_FINISH 态拉高
+    reg         rx_len_wren;       // 帧长 FIFO 单拍写使能，仅 RX_STATE_FINISH 态拉高
     reg  [10:0] rx_len_wrda;       // 帧内字节计数，11bit 覆盖 2048B 缓存上限
-    reg  [3:0]  cur_state;         // 三段式 FSM 状态寄存器，sys_clk 异步复位回 RX_IDLE
-    reg  [3:0]  nxt_state;         // 组合次态寄存器（阻塞赋值，default 回 RX_IDLE）
+    reg  [3:0]  cur_state;         // 三段式 FSM 状态寄存器，sys_clk 异步复位回 RX_STATE_IDLE
+    reg  [3:0]  nxt_state;         // 组合次态寄存器（阻塞赋值，default 回 RX_STATE_IDLE）
     reg         uart_rx_r0;        // 异步串行输入两级同步第 1 拍，抑制亚稳态
     reg         uart_rx_r2;        // 两级同步第 2 拍，供起始位与数据位采样
     reg         calc_parity;       // 逐数据位异或的滚动校验值
@@ -385,213 +385,213 @@ module asy_uart_rx (
     end
 
     /*
-    FSM 状态转移表（组合次态逻辑 §11.2，default 回 RX_IDLE）：
-      RX_IDLE        --下降沿-->                RX_BIT_START
-      RX_IDLE        --超时 3.5 字符-->          RX_FINISH
-      RX_BIT_START   --半比特低 + data_bits-->   RX_BIT_ZERO/ONE/TWO/THREE
-      RX_BIT_START   --半比特高（毛刺）-->       RX_IDLE
-      RX_BIT_ZERO~SIX--整比特中心-->             下一数据位态
-      RX_BIT_SEVEN   --整比特中心-->             RX_PARITY 或 RX_STOP
-      RX_PARITY      --整比特中心-->             RX_STOP
-      RX_STOP        --低电平(帧错)-->           RX_IDLE
-      RX_STOP        --高电平 + dblstop-->       RX_SECOND_STOP
-      RX_STOP        --高电平 + 单停止位-->      RX_WR_FIFO
-      RX_SECOND_STOP --低(帧错)/高-->            RX_IDLE / RX_WR_FIFO
-      RX_WR_FIFO     --无条件(瞬时态)-->         RX_IDLE
-      RX_FINISH      --无条件(瞬时态)-->         RX_IDLE
+    FSM 状态转移表（组合次态逻辑 §11.2，default 回 RX_STATE_IDLE）：
+      RX_STATE_IDLE        --下降沿-->                RX_STATE_BIT_START
+      RX_STATE_IDLE        --超时 3.5 字符-->          RX_STATE_FINISH
+      RX_STATE_BIT_START   --半比特低 + data_bits-->   RX_STATE_BIT_ZERO/ONE/TWO/THREE
+      RX_STATE_BIT_START   --半比特高（毛刺）-->       RX_STATE_IDLE
+      RX_STATE_BIT_ZERO~SIX--整比特中心-->             下一数据位态
+      RX_STATE_BIT_SEVEN   --整比特中心-->             RX_STATE_PARITY 或 RX_STATE_STOP
+      RX_STATE_PARITY      --整比特中心-->             RX_STATE_STOP
+      RX_STATE_STOP        --低电平(帧错)-->           RX_STATE_IDLE
+      RX_STATE_STOP        --高电平 + dblstop-->       RX_STATE_SECOND_STOP
+      RX_STATE_STOP        --高电平 + 单停止位-->      RX_STATE_WR_FIFO
+      RX_STATE_SECOND_STOP --低(帧错)/高-->            RX_STATE_IDLE / RX_STATE_WR_FIFO
+      RX_STATE_WR_FIFO     --无条件(瞬时态)-->         RX_STATE_IDLE
+      RX_STATE_FINISH      --无条件(瞬时态)-->         RX_STATE_IDLE
     所有等待态只由 zero_baud_counter 推进，无无限等待路径（§11.3.6）。
-    FSM 第 ① 段：状态寄存器，仅控制通路复位，复位后回到安全态 RX_IDLE（§11.1）；
+    FSM 第 ① 段：状态寄存器，仅控制通路复位，复位后回到安全态 RX_STATE_IDLE（§11.1）；
     数据通路与 FIFO 的复位由 sys_rst_n 独立控制，避免复位网络扇出过大
     */
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n)
-            cur_state <= RX_IDLE;
+            cur_state <= RX_STATE_IDLE;
         else
             cur_state <= nxt_state;
     end
 
     /*
-    FSM 第 ② 段：组合次态逻辑，使用阻塞赋值 =（§11.1），default 回 RX_IDLE 防 latch；
+    FSM 第 ② 段：组合次态逻辑，使用阻塞赋值 =（§11.1），default 回 RX_STATE_IDLE 防 latch；
     所有等待态仅由 zero_baud_counter 节拍推进，无限等待路径不存在；
     起始位半比特确认 + 停止位电平检测共同构成抗干扰与帧错判据
     起始位在半比特处二次确认以过滤毛刺；数据位在比特中心采样；
-    停止位检测到低电平视为帧错并回到 IDLE；RX_WR_FIFO/RX_FINISH 为瞬时态
+    停止位检测到低电平视为帧错并回到 IDLE；RX_STATE_WR_FIFO/RX_STATE_FINISH 为瞬时态
     */
     always @(*) begin
-        nxt_state = RX_IDLE;
+        nxt_state = RX_STATE_IDLE;
         case (cur_state)
             // 等待起始位下降沿；字符间隔超时则提交上一帧长度
-            RX_IDLE: begin
+            RX_STATE_IDLE: begin
                 // r0 新值低、r2 旧值高：两级同步后确认下降沿作为起始位
                 if ((uart_rx_r0 == 1'b0) && (uart_rx_r2 == 1'b1))begin
-                    nxt_state = RX_BIT_START;
+                    nxt_state = RX_STATE_BIT_START;
                 end
                 // 字符间隔超过 3.5 字符时间：判上一帧结束，提交帧长
                 else if (delay_50ms_cnt > rx_frame_timeout)begin
-                    nxt_state = RX_FINISH;
+                    nxt_state = RX_STATE_FINISH;
                 end else begin
-                    nxt_state = RX_IDLE;
+                    nxt_state = RX_STATE_IDLE;
                 end
             end
 
             // 半比特处确认起始位仍为低才继续，否则判毛刺回空闲
-            RX_BIT_START: begin
+            RX_STATE_BIT_START: begin
                 if (zero_baud_counter && (uart_rx_r2 == 1'b0)) begin
                     case (data_bits)
-                        2'b00: nxt_state = RX_BIT_ZERO;
-                        2'b01: nxt_state = RX_BIT_ONE;
-                        2'b10: nxt_state = RX_BIT_TWO;
-                        2'b11: nxt_state = RX_BIT_THREE;
-                        default: nxt_state = RX_BIT_ZERO;
+                        2'b00: nxt_state = RX_STATE_BIT_ZERO;
+                        2'b01: nxt_state = RX_STATE_BIT_ONE;
+                        2'b10: nxt_state = RX_STATE_BIT_TWO;
+                        2'b11: nxt_state = RX_STATE_BIT_THREE;
+                        default: nxt_state = RX_STATE_BIT_ZERO;
                     endcase
                 end
                 // 半比特处已恢复高电平：判为干扰脉冲，不启动接收
                 else if (zero_baud_counter && (uart_rx_r2 == 1'b1))
-                    nxt_state = RX_IDLE;
+                    nxt_state = RX_STATE_IDLE;
                 else
-                    nxt_state = RX_BIT_START;
+                    nxt_state = RX_STATE_BIT_START;
             end
 
             // 数据位 1：逐比特中心采样，低位先收
-            RX_BIT_ZERO: begin
+            RX_STATE_BIT_ZERO: begin
                 if (zero_baud_counter)begin
-                    nxt_state = RX_BIT_ONE;
+                    nxt_state = RX_STATE_BIT_ONE;
                 end else
-                    nxt_state = RX_BIT_ZERO;
+                    nxt_state = RX_STATE_BIT_ZERO;
             end
 
             // 数据位 2：按字节低位先收顺序右移组装
-            RX_BIT_ONE: begin
+            RX_STATE_BIT_ONE: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_TWO;
+                    nxt_state = RX_STATE_BIT_TWO;
                 else
-                    nxt_state = RX_BIT_ONE;
+                    nxt_state = RX_STATE_BIT_ONE;
             end
 
             // 数据位 3：与波特率节拍 zero_baud_counter 同步
-            RX_BIT_TWO: begin
+            RX_STATE_BIT_TWO: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_THREE;
+                    nxt_state = RX_STATE_BIT_THREE;
                 else
-                    nxt_state = RX_BIT_TWO;
+                    nxt_state = RX_STATE_BIT_TWO;
             end
 
             // 数据位 4：5~6 数据位配置下后续状态被跳过
-            RX_BIT_THREE: begin
+            RX_STATE_BIT_THREE: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_FOUR;
+                    nxt_state = RX_STATE_BIT_FOUR;
                 else
-                    nxt_state = RX_BIT_THREE;
+                    nxt_state = RX_STATE_BIT_THREE;
             end
 
             // 数据位 5：5 数据位配置在此结束后进入校验或停止位
-            RX_BIT_FOUR: begin
+            RX_STATE_BIT_FOUR: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_FIVE;
+                    nxt_state = RX_STATE_BIT_FIVE;
                 else
-                    nxt_state = RX_BIT_FOUR;
+                    nxt_state = RX_STATE_BIT_FOUR;
             end
 
             // 数据位 6：6 数据位配置在此结束后跳转
-            RX_BIT_FIVE: begin
+            RX_STATE_BIT_FIVE: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_SIX;
+                    nxt_state = RX_STATE_BIT_SIX;
                 else
-                    nxt_state = RX_BIT_FIVE;
+                    nxt_state = RX_STATE_BIT_FIVE;
             end
 
             // 数据位 7：7 数据位配置在此结束后跳转
-            RX_BIT_SIX: begin
+            RX_STATE_BIT_SIX: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_BIT_SEVEN;
+                    nxt_state = RX_STATE_BIT_SEVEN;
                 else
-                    nxt_state = RX_BIT_SIX;
+                    nxt_state = RX_STATE_BIT_SIX;
             end
 
             // 数据位 8：8 数据位配置在此结束，按 use_parity 决定下一态
-            RX_BIT_SEVEN: begin
+            RX_STATE_BIT_SEVEN: begin
                 // 最高数据位采样完成后，按校验使能决定下一态
                 if (zero_baud_counter)
-                    nxt_state = (use_parity)? RX_PARITY : RX_STOP;
+                    nxt_state = (use_parity)? RX_STATE_PARITY : RX_STATE_STOP;
                 else
-                    nxt_state = RX_BIT_SEVEN;
+                    nxt_state = RX_STATE_BIT_SEVEN;
             end
 
             // 校验位：固定校验或奇/偶校验结果在此时比对
-            RX_PARITY: begin
+            RX_STATE_PARITY: begin
                 if (zero_baud_counter)
-                    nxt_state = RX_STOP;
+                    nxt_state = RX_STATE_STOP;
                 else
-                    nxt_state = RX_PARITY;
+                    nxt_state = RX_STATE_PARITY;
             end
 
             // 第 1 停止位：采样到低电平说明帧错，直接回空闲
-            RX_STOP: begin
+            RX_STATE_STOP: begin
                 if (zero_baud_counter) begin
                     // 停止位为低：波特率失配或线路干扰，放弃本字节并回空闲
                     if (uart_rx_r2 == 1'b0)
-                        nxt_state = RX_IDLE;
+                        nxt_state = RX_STATE_IDLE;
                     else begin
                         if (dblstop)
-                            nxt_state = RX_SECOND_STOP;
+                            nxt_state = RX_STATE_SECOND_STOP;
                         else
-                            nxt_state = RX_WR_FIFO;
+                            nxt_state = RX_STATE_WR_FIFO;
                     end
                 end else
-                    nxt_state = RX_STOP;
+                    nxt_state = RX_STATE_STOP;
             end
 
             // 第 2 停止位：仅 dblstop 使能时进入
-            RX_SECOND_STOP: begin
+            RX_STATE_SECOND_STOP: begin
                 if (zero_baud_counter) begin
                     if (uart_rx_r2 == 1'b0)
-                        nxt_state = RX_IDLE;
+                        nxt_state = RX_STATE_IDLE;
                     else
-                        nxt_state = RX_WR_FIFO;
+                        nxt_state = RX_STATE_WR_FIFO;
                 end else
-                    nxt_state = RX_SECOND_STOP;
+                    nxt_state = RX_STATE_SECOND_STOP;
             end
 
             // 字节组装完成：瞬时态，产生单拍写使能后回空闲
-            RX_WR_FIFO: begin
-                nxt_state = RX_IDLE;
+            RX_STATE_WR_FIFO: begin
+                nxt_state = RX_STATE_IDLE;
             end
 
             // 帧结束：瞬时态，清帧长计数与断帧使能后回空闲
-            RX_FINISH:begin
-                nxt_state = RX_IDLE;
+            RX_STATE_FINISH:begin
+                nxt_state = RX_STATE_IDLE;
             end
-            default: nxt_state = RX_IDLE;
+            default: nxt_state = RX_STATE_IDLE;
         endcase
     end
 
     /*
-    配置字锁存：仅在 RX_IDLE 锁存，避免一帧中途改波特率/帧格式导致采样点漂移；
+    配置字锁存：仅在 RX_STATE_IDLE 锁存，避免一帧中途改波特率/帧格式导致采样点漂移；
     复位值取 INITIAL_CONFIG，保证软件未下发配置时也能按 115200 正常接收
     */
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n)
             uart_config_r <= INITIAL_CONFIG;
         else begin
-            if (cur_state == RX_IDLE)
+            if (cur_state == RX_STATE_IDLE)
                 uart_config_r <= uart_config;
         end
     end
 
     /*
     字节组装：UART 线上低位先收，每个零拍把 uart_rx_r2 移入最高位、其余右移；
-    5~7 数据位在 RX_WR_FIFO 态高位补零，保证送 FIFO 的始终是 8bit 字节；
-    RX_IDLE 清零 rx_wrda，避免上一帧残留位污染新帧
-    5~7 数据位在 RX_WR_FIFO 态高位补零，保证送 FIFO 的始终是 8bit 字节
+    5~7 数据位在 RX_STATE_WR_FIFO 态高位补零，保证送 FIFO 的始终是 8bit 字节；
+    RX_STATE_IDLE 清零 rx_wrda，避免上一帧残留位污染新帧
+    5~7 数据位在 RX_STATE_WR_FIFO 态高位补零，保证送 FIFO 的始终是 8bit 字节
     */
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n)
             rx_wrda <= 8'b0;
         else begin
-            if ((cur_state >= RX_BIT_ZERO) && (cur_state <= RX_BIT_SEVEN)) begin
+            if ((cur_state >= RX_STATE_BIT_ZERO) && (cur_state <= RX_STATE_BIT_SEVEN)) begin
                 if (zero_baud_counter)
                     rx_wrda <= {uart_rx_r2, rx_wrda[7:1]};
-            end else if (cur_state == RX_WR_FIFO) begin
+            end else if (cur_state == RX_STATE_WR_FIFO) begin
                 case (data_bits)
                     2'b00: rx_wrda <= rx_wrda;
                     /*
@@ -603,7 +603,7 @@ module asy_uart_rx (
                     2'b11: rx_wrda <= {3'b0, rx_wrda[7:3]};
                     default: rx_wrda <= rx_wrda;
                 endcase
-            end else if (cur_state == RX_IDLE)
+            end else if (cur_state == RX_STATE_IDLE)
                 rx_wrda <= 8'b0;
             else
                 rx_wrda <= rx_wrda;
@@ -611,7 +611,7 @@ module asy_uart_rx (
     end
 
     /*
-    写使能：RX_WR_FIFO 瞬时态拉高一拍，经 rx_fifo_wren 判满与 1440B 上限后
+    写使能：RX_STATE_WR_FIFO 瞬时态拉高一拍，经 rx_fifo_wren 判满与 1440B 上限后
     才真正写入 2048B 字节 FIFO；单拍脉冲避免同一字节被重复写入
     真正写入 FIFO 前还需经 rx_fifo_wren 判满与 1440B 上限，避免半帧入 FIFO
     */
@@ -619,14 +619,14 @@ module asy_uart_rx (
         if (!sys_rst_n)
             rx_wren <= 1'b0;
         else begin
-            if (cur_state == RX_WR_FIFO)
+            if (cur_state == RX_STATE_WR_FIFO)
                 rx_wren <= 1'b1; else
                 rx_wren <= 1'b0;
         end
     end
 
     /*
-    校验计算：数据位采样中心逐比特异或累积 calc_parity，在 RX_PARITY 中心比对；
+    校验计算：数据位采样中心逐比特异或累积 calc_parity，在 RX_STATE_PARITY 中心比对；
     偶校验要求异或结果与校验位相同，奇校验要求不同，固定校验直接与电平比对；
     每字符结束后清零，保证多字节帧逐字符独立校验
     固定校验（mark/space）模式直接与 parity_odd 配置比对，不依赖数据位
@@ -637,10 +637,10 @@ module asy_uart_rx (
             parity_err <= 1'b0;
         end else begin
             if (use_parity) begin   // 仅在校验使能时累积异或并比对，关闭校验时不产生校验错
-            if ((cur_state >= RX_BIT_ZERO) && (cur_state <= RX_BIT_SEVEN)) begin
+            if ((cur_state >= RX_STATE_BIT_ZERO) && (cur_state <= RX_STATE_BIT_SEVEN)) begin
                 if (zero_baud_counter)
                 calc_parity <= calc_parity ^ uart_rx_r2;
-                end else if (cur_state == RX_PARITY) begin
+                end else if (cur_state == RX_STATE_PARITY) begin
                 if (zero_baud_counter) begin
                 // 固定校验只比对线路电平与配置；奇/偶校验才依赖数据位异或结果 calc_parity
                 if (fixd_parity)   // 固定校验：直接比对线路电平与 mark/space 配置
@@ -671,7 +671,8 @@ module asy_uart_rx (
         if (!sys_rst_n)
             frame_err <= 1'b0;
         else begin
-            if (zero_baud_counter && ((cur_state == RX_STOP) || (cur_state == RX_SECOND_STOP)))
+            if (zero_baud_counter &&
+                ((cur_state == RX_STATE_STOP) || (cur_state == RX_STATE_SECOND_STOP)))
                 frame_err <= ~uart_rx_r2;
             else
                 frame_err <= 1'b0;
@@ -698,7 +699,7 @@ module asy_uart_rx (
             用 nxt_state 判决而非 cur_state：状态转移在同一拍生效，
             使 baud_counter 预装值与下一拍要采样的半比特/整比特中心严格对齐
             */
-            if (nxt_state == RX_BIT_START) begin
+            if (nxt_state == RX_STATE_BIT_START) begin
                 if (baud_counter == half_baud) begin
                     zero_baud_counter <= 1'b1;
                     baud_counter <= clocks_per_baud;
@@ -706,7 +707,8 @@ module asy_uart_rx (
                     zero_baud_counter <= 1'b0;
                     baud_counter <= baud_counter - 1'b1;
                 end
-            end else if ((nxt_state >= RX_BIT_ZERO) && (nxt_state <= RX_SECOND_STOP)) begin
+            end else if ((nxt_state >= RX_STATE_BIT_ZERO) &&
+                         (nxt_state <= RX_STATE_SECOND_STOP)) begin
                 if (baud_counter == 28'h1) begin
                     baud_counter <= clocks_per_baud;
                     zero_baud_counter <= 1'b1;
@@ -875,14 +877,14 @@ module asy_uart_rx (
 
     /*
     断帧使能：收到第一个字符后置位，开始累计字符间隔；
-    RX_FINISH 提交帧长后清零，避免空闲线路持续累计超时计数
+    RX_STATE_FINISH 提交帧长后清零，避免空闲线路持续累计超时计数
     */
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         cnt_start <= 1'b0;
         end else if (rx_wren == 1'b1)begin
         cnt_start <= 1'b1;
-        end else if (cur_state == RX_FINISH)begin
+        end else if (cur_state == RX_STATE_FINISH)begin
         cnt_start <= 1'b0;
         end else begin
         cnt_start <= cnt_start;
@@ -911,7 +913,7 @@ module asy_uart_rx (
         */
         else if (delay_50ms_cnt <= rx_frame_timeout && rx_wren == 1'b1)begin
             delay_50ms_cnt <= 32'd0;
-            end else if (cur_state == RX_FINISH)begin
+            end else if (cur_state == RX_STATE_FINISH)begin
             delay_50ms_cnt <= 32'd0;
             end else begin
             delay_50ms_cnt <= delay_50ms_cnt + 1'b1;
@@ -931,10 +933,11 @@ module asy_uart_rx (
         rx_finish <= 1'b0;
         end
     /*
-    仅在 RX_IDLE 且字符间隔超时且未越界时提交帧长：
+    仅在 RX_STATE_IDLE 且字符间隔超时且未越界时提交帧长：
     若处于数据位采样中，超时条件即使满足也不能截断正在接收的字节
     */
-    else if (delay_50ms_cnt > rx_frame_timeout && cur_state == RX_IDLE && !rx_frame_oversize)begin   // 越界帧不提交长度
+    else if (delay_50ms_cnt > rx_frame_timeout &&
+             cur_state == RX_STATE_IDLE && !rx_frame_oversize)begin   // 越界帧不提交长度
         rx_finish <= 1'b1;   // 帧结束脉冲，通知上层读取帧长
         end else begin
         rx_finish <= 1'b0;
@@ -943,14 +946,14 @@ module asy_uart_rx (
 
     /*
     当前帧字节数：只统计经 rx_fifo_wren 实际写入 2048B FIFO 的字节，
-    与字节流严格对齐；RX_FINISH 时清零，等待下一帧
+    与字节流严格对齐；RX_STATE_FINISH 时清零，等待下一帧
     */
     always @(posedge sys_clk or negedge sys_rst_n)begin
     if (!sys_rst_n)begin
         rx_len_wrda <= 11'd0;
         end else if (rx_fifo_wren == 1'b1)begin   // 仅实际写入缓存的字节计入帧长
         rx_len_wrda <= rx_len_wrda + 1'b1;
-        end else if (cur_state == RX_FINISH)begin
+        end else if (cur_state == RX_STATE_FINISH)begin
         rx_len_wrda <= 11'd0;   // 11 位帧长计数器回到零，等待下一帧
         end else begin
         rx_len_wrda <= rx_len_wrda;
@@ -967,9 +970,9 @@ module asy_uart_rx (
         end
         /*
         在第 4 个数据位中心递增字节计数（每字节一次），
-        5~8 数据位配置都会经过 RX_BIT_THREE，因此计数口径与数据位宽无关
+        5~8 数据位配置都会经过 RX_STATE_BIT_THREE，因此计数口径与数据位宽无关
         */
-        else if ((cur_state == RX_BIT_THREE) && zero_baud_counter == 1'b1)begin
+        else if ((cur_state == RX_STATE_BIT_THREE) && zero_baud_counter == 1'b1)begin
         receive_byte_cnt <= receive_byte_cnt + 1'b1;
         end else begin
         receive_byte_cnt <= receive_byte_cnt;
@@ -981,7 +984,7 @@ module asy_uart_rx (
     越界后置位丢弃标志并持续到 3.5 字符断帧，期间停止写入字节与帧长 FIFO，
     整帧丢弃而非按字节丢弃，避免破坏上层帧同步（DEC-14）
     越界后置位丢弃标志，停止写入字节与帧长 FIFO，避免破坏帧边界。
-    本标志在 3.5 字符断帧（RX_FINISH）后自动清零，恢复下一帧接收。
+    本标志在 3.5 字符断帧（RX_STATE_FINISH）后自动清零，恢复下一帧接收。
     */
     always @(posedge sys_clk or negedge sys_rst_n) begin
         if (!sys_rst_n) begin
@@ -993,7 +996,7 @@ module asy_uart_rx (
         */
         else if (rx_len_wrda >= 11'd1440 && rx_wren == 1'b1) begin
             rx_frame_oversize <= 1'b1;
-        end else if (cur_state == RX_FINISH) begin
+        end else if (cur_state == RX_STATE_FINISH) begin
             rx_frame_oversize <= 1'b0;
         end
     end

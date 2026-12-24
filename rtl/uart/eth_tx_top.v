@@ -47,8 +47,8 @@ A1 数据头 60B 与单帧上限 1440B 共同保证不超过 1500B MTU（DEC-12）。
      在补齐区仍持续推进，与接收端校验结果一致。
      5. 时钟与缓存：全模块位于 gmii_clk 域；rs232_fream_leng 与 rs232_data_in 来自
      gmii_clk/rs232_clk 双口 FIFO 读侧，帧长 FIFO 非空是唯一帧起始依据。
-     6. 三段式状态机与无锁死保证：eth_tx_idle → 读长度 → 两拍同步 → 头部/数据发送 →
-     CRC/IFG 由 eth_tx_ifs 完成 → eth_send_finish；每态都由字节计数或 FIFO 空标志推进。
+     6. 三段式状态机与无锁死保证：ETH_TX_STATE_IDLE → 读长度 → 两拍同步 → 头部/数据发送 →
+     CRC/IFG 由 eth_tx_ifs 完成 → ETH_TX_STATE_SEND_FINISH；每态都由字节计数或 FIFO 空标志推进。
      7. DEC-12/13/14：单帧载荷 ≤1440B，使 8+14+20+8+1440+4 = 1494B < 1518B，
      不会触发最小帧补齐之外的 MTU 越界；整帧丢弃在 UART 接收侧完成，本层不按字节丢包。
     */
@@ -60,7 +60,7 @@ module eth_tx_top(
      - rs232_fream_leng_empty/rs232_fream_leng/rs232_data_in 来自 UART 接收侧
      双口 FIFO 的 gmii_clk 读侧，帧长 FIFO 非空代表一帧已完整落盘；
      - rs232_leng_rd_en 与 rs232_data_rd_en 均由本模块状态机产生，
-     帧长读脉冲在 eth_rd_leng_fifo 态，数据读脉冲从 eth_head_send 尾部预取；
+     帧长读脉冲在 ETH_TX_STATE_RD_LENG_FIFO 态，数据读脉冲从 ETH_TX_STATE_HEAD_SEND 尾部预取；
      - gmii_txd_er 恒 0，gmii_txd_dv 由 eth_tx_ifs 按帧边界打拍输出。
      所有配置字段（dst/src MAC/IP、UDP 端口）在帧头字节生成时读取，
      因此软件在帧间改写寄存器不会撕裂同一帧的首部字段。
@@ -102,17 +102,17 @@ module eth_tx_top(
 
     /*
      状态编码：连续两拍 wait 状态用于吸收帧长 FIFO 的寄存输出延迟，
-     保证 eth_head_send 开始时 rs232_fream_leng_reg 已稳定，
+     保证 ETH_TX_STATE_HEAD_SEND 开始时 rs232_fream_leng_reg 已稳定，
      否则首帧长度会读到上一帧残留值，导致 IP/UDP 长度字段错误。
     */
-parameter eth_tx_idle = 3'd0,
-            eth_rd_leng_fifo = 3'd1,
-            eth_rd_leng_fifo_wait1 = 3'd2,
-            eth_rd_leng_fifo_wait2 = 3'd3,
-            eth_head_send = 3'd4,
-            eth_data_send = 3'd5,
-            eth_crc_send = 3'd6,
-            eth_send_finish = 3'd7;
+parameter ETH_TX_STATE_IDLE = 3'd0,
+            ETH_TX_STATE_RD_LENG_FIFO = 3'd1,
+            ETH_TX_STATE_RD_LENG_FIFO_WAIT1 = 3'd2,
+            ETH_TX_STATE_RD_LENG_FIFO_WAIT2 = 3'd3,
+            ETH_TX_STATE_HEAD_SEND = 3'd4,
+            ETH_TX_STATE_DATA_SEND = 3'd5,
+            ETH_TX_STATE_CRC_SEND = 3'd6,
+            ETH_TX_STATE_SEND_FINISH = 3'd7;
 
     /*
      IPv4/UDP 常量：0x0800 为 IPv4 ether_type，0x45 为版本 4 + 20B 首部长度，
@@ -166,16 +166,16 @@ reg  [7:0] UDP_LENGTH_2;
     */
     /*
      主发送状态机逐态说明：
-     - eth_tx_idle：同时检查帧长 FIFO 非空与字节 FIFO 为空，确认一帧起点；
-     - eth_rd_leng_fifo / wait1 / wait2：三拍流水把帧长从异步 FIFO 同步到本域寄存器；
-     - eth_head_send：输出到 eth_byte_cnt=49（前导 8B + 头部 42B 已全部送出）；
-     - eth_data_send：输出载荷与最小帧补齐，直到 eth_byte_cnt 达到 8 + 14 + IP_BYTES1_4；
-     - eth_send_finish：单拍中转态，确保 eth_tx_ifs 收到最后一拍后再回空闲；
-     - default 回 eth_tx_idle，防止非法状态锁死 GMII 发送。
+     - ETH_TX_STATE_IDLE：同时检查帧长 FIFO 非空与字节 FIFO 为空，确认一帧起点；
+     - ETH_TX_STATE_RD_LENG_FIFO / wait1 / wait2：三拍流水把帧长从异步 FIFO 同步到本域寄存器；
+     - ETH_TX_STATE_HEAD_SEND：输出到 eth_byte_cnt=49（前导 8B + 头部 42B 已全部送出）；
+     - ETH_TX_STATE_DATA_SEND：输出载荷与最小帧补齐，直到 eth_byte_cnt 达到 8 + 14 + IP_BYTES1_4；
+     - ETH_TX_STATE_SEND_FINISH：单拍中转态，确保 eth_tx_ifs 收到最后一拍后再回空闲；
+     - default 回 ETH_TX_STATE_IDLE，防止非法状态锁死 GMII 发送。
     */
     /*
      发送主状态机：入口要求帧长 FIFO 非空且数据 FIFO 为空（确保读到的是整帧起点），
-     发送完成后经 eth_send_finish 回到 IDLE；每拍只按字节计数推进，无组合反馈环。
+     发送完成后经 ETH_TX_STATE_SEND_FINISH 回到 IDLE；每拍只按字节计数推进，无组合反馈环。
     */
 reg[2:0] eth_send_state;
 reg[7:0] eth_data;
@@ -208,54 +208,54 @@ always @(posedge gmii_clk)begin
      状态转移细节（续）：wait1/wait2 把帧长 FIFO 读出与数据 FIFO 读使能错开两拍，
      避免第一字节在长度尚未锁存时被提前消费，造成封装长度与实际载荷不一致。
     */
-    eth_send_state <= eth_tx_idle;
+    eth_send_state <= ETH_TX_STATE_IDLE;
         end else begin
     case (eth_send_state)
-        eth_tx_idle:begin
+        ETH_TX_STATE_IDLE:begin
         if (rs232_fream_leng_empty == 0 && eth_tx_fifo_empty == 1)
-            eth_send_state <= eth_rd_leng_fifo;
+            eth_send_state <= ETH_TX_STATE_RD_LENG_FIFO;
         else
-            eth_send_state <= eth_tx_idle;
+            eth_send_state <= ETH_TX_STATE_IDLE;
                 end
 
-        eth_rd_leng_fifo:begin
-        eth_send_state <= eth_rd_leng_fifo_wait1;
+        ETH_TX_STATE_RD_LENG_FIFO:begin
+        eth_send_state <= ETH_TX_STATE_RD_LENG_FIFO_WAIT1;
                 end
 
     /*
      两拍等待态的必要性：双口 FIFO 的帧长输出 rs232_fream_leng 在
      rs232_leng_rd_en 拉高后的下一拍才稳定；wait1 让读脉冲生效，
-     wait2 让 rs232_fream_leng_reg 完成锁存，随后才进入 eth_head_send。
+     wait2 让 rs232_fream_leng_reg 完成锁存，随后才进入 ETH_TX_STATE_HEAD_SEND。
      若省去这两拍，首帧的 IP/UDP 长度会读到复位值或上一帧长度，
      使 eth_tx_ifs 的 FCS 起始偏移与本帧实际数据区错位。
     */
-        eth_rd_leng_fifo_wait1:begin
-        eth_send_state <= eth_rd_leng_fifo_wait2;
+        ETH_TX_STATE_RD_LENG_FIFO_WAIT1:begin
+        eth_send_state <= ETH_TX_STATE_RD_LENG_FIFO_WAIT2;
                 end
 
-        eth_rd_leng_fifo_wait2:begin
-        eth_send_state <= eth_head_send;
+        ETH_TX_STATE_RD_LENG_FIFO_WAIT2:begin
+        eth_send_state <= ETH_TX_STATE_HEAD_SEND;
                 end
 
-        eth_head_send:begin
+        ETH_TX_STATE_HEAD_SEND:begin
         if (eth_byte_cnt >= 49)
-          eth_send_state <= eth_data_send;
+          eth_send_state <= ETH_TX_STATE_DATA_SEND;
         else
-          eth_send_state <= eth_head_send;
+          eth_send_state <= ETH_TX_STATE_HEAD_SEND;
                 end
 
-        eth_data_send:begin
+        ETH_TX_STATE_DATA_SEND:begin
           if (eth_byte_cnt == 8 + 14 + IP_BYTES1_4)
-            eth_send_state <= eth_send_finish;
+            eth_send_state <= ETH_TX_STATE_SEND_FINISH;
         else
-          eth_send_state <= eth_data_send;
+          eth_send_state <= ETH_TX_STATE_DATA_SEND;
                 end
 
-        eth_send_finish:begin
-        eth_send_state <= eth_tx_idle;
+        ETH_TX_STATE_SEND_FINISH:begin
+        eth_send_state <= ETH_TX_STATE_IDLE;
                 end
 
-        default:eth_send_state <= eth_tx_idle;
+        default:eth_send_state <= ETH_TX_STATE_IDLE;
             endcase
         end
     end
@@ -279,13 +279,13 @@ always @(posedge gmii_clk)begin
     end
 
     /*
-     帧长 FIFO 读使能：仅在 eth_rd_leng_fifo 态给单拍高电平，
+     帧长 FIFO 读使能：仅在 ETH_TX_STATE_RD_LENG_FIFO 态给单拍高电平，
      避免持续拉高把下一帧长度提前读走；读侧与 gmii_clk 同域。
     */
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)
     rs232_leng_rd_en <= 0;
-    else if (eth_send_state == eth_rd_leng_fifo)
+    else if (eth_send_state == ETH_TX_STATE_RD_LENG_FIFO)
     rs232_leng_rd_en <= 1;
     else
     rs232_leng_rd_en <= 0;
@@ -299,25 +299,25 @@ always @(posedge gmii_clk)begin
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)
     rs232_data_rd_en <= 0;
-    else if (eth_send_state == eth_head_send && eth_byte_cnt >= 48)
+    else if (eth_send_state == ETH_TX_STATE_HEAD_SEND && eth_byte_cnt >= 48)
     rs232_data_rd_en <= 1;
-    else if (eth_send_state == eth_data_send && eth_byte_cnt < 8 + 14 + IP_BYTES1_4 - 2)
+    else if (eth_send_state == ETH_TX_STATE_DATA_SEND && eth_byte_cnt < 8 + 14 + IP_BYTES1_4 - 2)
     rs232_data_rd_en <= 1;
     else
     rs232_data_rd_en <= 0;
     end
 
     /*
-     帧长锁存：在 eth_rd_leng_fifo_wait2 采样 rs232_fream_leng，
+     帧长锁存：在 ETH_TX_STATE_RD_LENG_FIFO_WAIT2 采样 rs232_fream_leng，
      整帧发送期间冻结，避免上游帧长 FIFO 变化撕裂本帧的 IP/UDP 长度与 FCS 偏移。
     */
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
     rs232_fream_leng_reg <= 11'd0;
         end else begin
-    if (eth_send_state == eth_rd_leng_fifo_wait2)
+    if (eth_send_state == ETH_TX_STATE_RD_LENG_FIFO_WAIT2)
         rs232_fream_leng_reg <= rs232_fream_leng;
-    else if (eth_send_state == eth_tx_idle)
+    else if (eth_send_state == ETH_TX_STATE_IDLE)
       rs232_fream_leng_reg <= 11'd0;
     else
         rs232_fream_leng_reg <= rs232_fream_leng_reg;
@@ -325,16 +325,16 @@ always @(posedge gmii_clk)begin
     end
 
     /*
-     tx_start 生成：在 eth_tx_idle 启动新帧时拉高并维持到 eth_rd_leng_fifo_wait2，
+     tx_start 生成：在 ETH_TX_STATE_IDLE 启动新帧时拉高并维持到 ETH_TX_STATE_RD_LENG_FIFO_WAIT2，
      作为下游 eth_tx_ifs 的帧开始标志与帧长锁存条件，保证两端计数同拍起步。
     */
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)begin
     tx_start <= 16'd0;
         end else begin
-    if (eth_send_state == eth_tx_idle)
+    if (eth_send_state == ETH_TX_STATE_IDLE)
         tx_start <= 0;
-    else if (eth_send_state == eth_send_finish)
+    else if (eth_send_state == ETH_TX_STATE_SEND_FINISH)
       tx_start <= 1;
     else
         tx_start <= tx_start;
@@ -355,7 +355,7 @@ assign pre_chksum = {IP_BYTES1_1, IP_BYTES1_2} + {IP_BYTES1_3, IP_BYTES1_4} + {I
 always @(posedge gmii_clk) begin
     if (!gmii_rst_n)
     ip_chksum <= 16'h0;
-    else if ((eth_send_state == eth_head_send || eth_send_state == eth_data_send) && eth_byte_cnt == 8'h3)
+    else if ((eth_send_state == ETH_TX_STATE_HEAD_SEND || eth_send_state == ETH_TX_STATE_DATA_SEND) && eth_byte_cnt == 8'h3)
     ip_chksum <= ip_chksum_func(pre_chksum, dst_ip, src_ip);
     end
 
@@ -398,7 +398,7 @@ $display("ip_chksum_func = 16'h%h", ip_chksum_func);
 always @(posedge gmii_clk)begin
     if (!gmii_rst_n)
     eth_byte_cnt <= 16'h0;
-    else if (eth_send_state == eth_head_send || eth_send_state == eth_data_send)
+    else if (eth_send_state == ETH_TX_STATE_HEAD_SEND || eth_send_state == ETH_TX_STATE_DATA_SEND)
     eth_byte_cnt <= eth_byte_cnt + 1'b1;
     else
     eth_byte_cnt <= 16'h0;
@@ -417,7 +417,7 @@ always @(posedge gmii_clk) begin
     udp_data_en_o <= 1'b0;
      udp_init_o <= 1'b0;
         end else begin
-    if (eth_send_state == eth_head_send || eth_send_state == eth_data_send) begin
+    if (eth_send_state == ETH_TX_STATE_HEAD_SEND || eth_send_state == ETH_TX_STATE_DATA_SEND) begin
         case (eth_byte_cnt)
                 0 : begin
     /*
