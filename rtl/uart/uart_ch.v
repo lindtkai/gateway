@@ -413,6 +413,10 @@ module uart_ch #(
     // 各统计位在 stat_clr 时同拍清零，使软件一次读回的快照口径一致。
 
     // 统计与错误分类按 DEC-20/35 落位用户寄存器表，软件读后清零。
+    // 计数器不设饱和上限：长时间运行达到 2^32-1 后自然回绕，
+    // 避免为防饱和而额外增加比较器与停止计数的逻辑资源。
+    // 软件读清零脉冲由 reg_ctrl.v 在 AXI 读响应拍产生，
+    // 与 125M 时钟同步，故无需跨时钟域同步计数器当前值。
     wire inc_rx_drop  = rx_drop_start;  // 丢包计数取判决单拍脉冲
     wire inc_tx_drop  = tx_no_room;
     wire inc_tx_frame = tx_valid && tx_ack && tx_eof;  // tx_eof 且被接纳才算一帧
