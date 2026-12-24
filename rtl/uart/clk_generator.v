@@ -16,9 +16,11 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
                               阶段一代码等价移植；阶段二在本文件落实 A1 时钟/缓存/断帧与 DEC-45 改动
 =============================================================================
 */
+/*
 【模块设计说明】同步串口时钟分频发生器：由 syc_clk_cnt 分频产生 clk_syc 与相位偏移 clk_syc_phase。
 老源码中同步时钟未接入实际采样（SYC_ASYNC_SW 悬空假开关，DEC-44），本模块保留原端口兼容，
 A1 的同步/异步选择改为 axi_eth2uart.v 的编译期 parameter C_SYNC_MODE，不走运行时切换。
+*/
 
 /*
 规范化说明：
@@ -28,23 +30,6 @@ A1 的同步/异步选择改为 axi_eth2uart.v 的编译期 parameter C_SYNC_MODE，不走运行时
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
 `timescale 1ns / 1ps
-/*
-////////////////////////////////////////////////////////////////////////////////
-Company:
-Engineer:
-Create Date: 2024/06/19 10:06:17
-Design Name:
-Module Name: clk_generator
-Project Name:
-Target Devices:
-Tool Versions:
-Description:
-Dependencies:
-Revision:
-Revision 0.01 - File Created
-Additional Comments:
-////////////////////////////////////////////////////////////////////////////////
-*/
 
 module clk_generator(
     input  wire         sys_clk      ,
