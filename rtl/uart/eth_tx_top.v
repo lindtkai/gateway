@@ -91,10 +91,13 @@ module eth_tx_top(
     output wire         gmii_txd_er           ,
     input  wire         rs232_fream_leng_empty
     /*
-     老源码 AXIS/MAC 旁路端口注释：A1 按 DEC-42 仅保留 GMII，
-     该区域为老 IP 接口兼容占位，不再引出流接口
+     端口收口说明（PRB-023）：本模块按 DEC-42 只输出 GMII 字节流与有效信号，
+     老流模式的 AXIS/MAC 旁路端口及占位注释已全部删除；
+     帧长 FIFO 空标志与字节 FIFO 读使能由 eth_tx_ifs 协同管理，
+     上游 UART 接收侧只提供帧长与字节数据，不感知以太网封装细节。
+     因此本模块在综合后不存在未驱动输出或悬空流接口，
+     与 axi_eth2uart 顶层的 GMII 单通路端口一一对应。
     */
-
 );
 
     /*
@@ -640,8 +643,8 @@ always @(posedge gmii_clk) begin
     /*
      子模块职责边界：udp_chksum_gen 只做 16bit 反码累加，不关心帧格式；
      eth_tx_ifs 负责在偏移 48/49 回填校验和并追加 32bit FCS 与 12B IFG。
-     这种分层让校验和模块可在 GMII/AXIS 两套封装顶层间复用，
-     也便于单独对校验和做定向仿真比对。
+     这种分层把协议相关的偏移计算与纯算术累加解耦，
+     既便于单独对校验和做定向仿真比对，也避免 GMII 状态机被累加逻辑复杂化。
     */
     /*
      UDP 校验和单元例化：udp_init_o 在第 0 拍清零累加器，
@@ -677,11 +680,6 @@ eth_tx_ifs u_eth_tx_ifs(
     .udp_chksum_i       (udp_chksum_o),
     .gmii_txd_o         (gmii_txd),
     .gmii_txd_dv_o      (gmii_txd_dv)
-    /*
-     老源码端口注释残留（AXIS/MAC 旁路），按 DEC-42 收敛后本模块只保留 GMII 输出，
-     相关流模式分支已由 PRB-023 按 DEC-42 统一裁剪，当前只保留 GMII。
-    */
-    //axi stream port
 );
 
 endmodule

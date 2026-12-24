@@ -101,9 +101,10 @@ reg  [31:0]                             ddr_fifo_true_depth;
     */
 wire [31:0]                             reg_status;
     /*
-     多时钟与复位寄存器组：ddr_clk、gmii_clk、axis_aclk、rs232_clk_asyc
-     模拟板上四个独立时钟源；ddr_rst_n、gmii_rst_n、axis_rstn、rs232_asyc_rst_n
+     多时钟与复位寄存器组：ddr_clk、gmii_clk、m00_axi_aclk、rs232_clk_asyc
+     模拟板上四个独立时钟源；ddr_rst_n、gmii_rst_n、m00_axi_aresetn、rs232_asyc_rst_n
      分别控制各域复位释放顺序，避免双口 FIFO 两侧同时退出复位造成指针亚稳态；
+     PRB-023 已删除 axis_aclk/axis_rstn，以太网侧只有 gmii_clk 一套时钟；
      rs232_rst_n_syc 与 status_vector 为老 IP 同步串口与状态字兼容保留。
     */
 reg                                     m00_axi_aclk;
@@ -201,7 +202,7 @@ wire  rs232_rst_n_syc;
 wire[15:0] status_vector;
 
     /*
-     激励信号组：tx_en 为帧激励总使能，tx_cnt 在 axis_aclk 域计数并回绕；
+     激励信号组：tx_en 为帧激励总使能，tx_cnt 在 gmii_clk 域计数并回绕；
      rx_gmii_rxd/rx_gmii_rx_dv 为注入 eth_rx_uart_tx 的 GMII 接收帧，
      tx_bit_out 是 eth_rx_uart_tx→uart_rx_eth_tx 的串口电平闭环连线，
      PRB-023 已删除全部 AXIS 分支观测口，仅保留 GMII 收发与字节计数观测。
