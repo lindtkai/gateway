@@ -6,20 +6,22 @@
 //             1440B 单帧上限、8bit 内部格式 Sof/Eof/Valid + Req/Ack 对接、
 //             32 位读清零统计与错误分类
 // 创建日期  : 2026-12-24 19:05
-// 最后修改  : 2026-12-24 19:10
+// 最后修改  : 2026-12-24 19:40
 // 语言      : Verilog-2005
-// 版本      : v1.1
+// 版本      : v1.2
 // 作者      : lindt
 //-----------------------------------------------------------------------------
 // 修订记录
 // v1.0  2026-12-24 19:05  lindt  创建，按 DEC-12/14/20/31/32/35/43 实现
 // v1.1  2026-12-24 19:10  lindt  接收仲裁收敛为单一状态机，消除组合环与多驱动
+// v1.2  2026-12-24 19:40  lindt  同步/异步选择改为编译期 parameter C_SYNC_MODE（DEC-44）
 //=============================================================================
 
 `include "../core/project_params.vh"
 
 module uart_ch #(
-    parameter integer C_CH_ID = 0   // 通道编号 0..7，仅用于顶层调试定位
+    parameter integer C_CH_ID     = 0,  // 通道编号 0..7，仅用于顶层调试定位
+    parameter integer C_SYNC_MODE = 0   // 串口模式：0=异步（A1 唯一要求），1=同步（协议未定）
 )(
     input  wire            clk,             // 统一内部时钟 125M（DEC-11）
     input  wire            rst_n,           // 低有效复位
@@ -152,6 +154,17 @@ module uart_ch #(
     localparam [1:0] ST_OUT  = 2'd2; // 正在逐字节输出
     reg [1:0] rx_out_state;  // 单一状态机，消除多驱动
 
+    // ---- 同步/异步串口编译期选择 ----
+    // 老源码的 SYC_ASYNC_SW(0x04 bit0) 只是悬空寄存器开关：
+    // axi_eth2uart_reg.v:651 输出的 syc_asyc_switch 接到 uart_rx_eth_tx.asy_asyc_switch
+    // 与 eth_rx_uart_tx.sync_async_sw，但两处均从未读取，收发始终走异步核心；
+    // clk_generator.v 生成的 clk_syc/clk_syc_phase 也没有接入任何采样逻辑。
+    // 按 DEC-44 改为编译期 parameter C_SYNC_MODE，用 generate 在综合期裁掉
+    // 未使用的分支，避免运行期切换带来的亚稳态与「假开关」问题。
+    // A1 §2 B 只要求异步串口，故顶层统一实例化 C_SYNC_MODE=0。
+    generate
+        if (C_SYNC_MODE == 0) begin : GEN_ASYNC_UART
+
     // ---- 接收核心例化 ----
     // 按 DEC-43 优先复用规范化后的老串口接收状态机，而不是从零重写，
     // 既保留已验证的 bit 级采样与 3.5 字符自适应断帧，又满足工程规范门禁。
@@ -212,6 +225,18 @@ module uart_ch #(
         .send_byte_cnt    (),
         .tx_overflow      (core_tx_overflow)
     );
+
+        end else begin : GEN_SYNC_UART_RESERVED
+            // 同步串口的时钟源、帧头/帧尾字节定义未在 A1 与 DEC 中给出（P-10 不编造），
+            // 因此不允许把异步路径误综合成同步路径；负位宽在编译期直接报错。
+            wire [-1:0] sync_uart_protocol_not_defined;
+            initial begin
+                // 仿真期给出明确提示，避免只看到综合器的位宽报错难以定位。
+                $display("ERROR: C_SYNC_MODE=1 同步串口协议未定义，禁止实例化（DEC-44）");
+                $finish;
+            end
+        end
+    endgenerate
 
     // ---- 接收字节 FIFO 读使能 ----
     // 好帧与丢弃帧共用同一个读端口，但条件互斥：丢弃帧只看字节 FIFO 非空，
