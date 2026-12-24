@@ -32,21 +32,21 @@ A1 数据头 60B 与单帧上限 1440B 共同保证不超过 1500B MTU（DEC-12）。
 `timescale 1 ns / 1 ps
 
 module eth_tx_top(
-    input  wire         gmii_clk              ,
-    input  wire         gmii_rst_n            ,
-    input  wire  [31:0] dst_ip                ,
-    input  wire  [47:0] dst_mac               ,
-    input  wire  [31:0] src_ip                ,
-    input  wire  [47:0] src_mac               ,
-    input  wire  [15:0] udp_src_port_i        ,
-    input  wire  [15:0] udp_dst_port_i        ,
-    input  wire  [10:0] rs232_fream_leng      ,
-    output reg          rs232_leng_rd_en      ,
-    output reg          rs232_data_rd_en      ,
-    input  wire  [7:0]  rs232_data_in         ,
-    output wire  [7:0]  gmii_txd              ,
-    output wire         gmii_txd_dv           ,
-    output wire         gmii_txd_er           ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
+    input  wire  [31:0] dst_ip,
+    input  wire  [47:0] dst_mac,
+    input  wire  [31:0] src_ip,
+    input  wire  [47:0] src_mac,
+    input  wire  [15:0] udp_src_port_i,
+    input  wire  [15:0] udp_dst_port_i,
+    input  wire  [10:0] rs232_fream_leng,
+    output reg          rs232_leng_rd_en,
+    output reg          rs232_data_rd_en,
+    input  wire  [7:0]  rs232_data_in,
+    output wire  [7:0]  gmii_txd,
+    output wire         gmii_txd_dv,
+    output wire         gmii_txd_er,
     input  wire         rs232_fream_leng_empty
     /*
       /*
@@ -83,24 +83,24 @@ parameter  udp_chksum_2 = 8'h00;
 
 assign gmii_txd_er = 0;
 
-reg  [7:0] IP_BYTES1_4 ;
+reg  [7:0] IP_BYTES1_4;
 reg  [7:0] UDP_LENGTH_2;
 
 reg[2:0]   eth_send_state;
 reg[7:0]    eth_data             ;
 reg[15:0]   eth_byte_cnt         ;
 reg[10:0]   rs232_fream_leng_reg ;
-reg         wr_en                ;
+reg   wr_en;
 reg[15:0]   udp_data_o           ;
-reg  udp_data_en_o;
-reg  udp_init_o   ;
+reg   udp_data_en_o;
+reg   udp_init_o;
 reg[15:0]   ip_chksum            ;
-reg         tx_start             ;
+reg   tx_start;
 
 wire[31:0]  pre_chksum           ;
 wire[15:0]  udp_chksum_o         ;
-wire udp_chksum_rd    ;
-wire eth_tx_fifo_empty;
+wire  udp_chksum_rd;
+wire  eth_tx_fifo_empty;
 
 always @(posedge gmii_clk)begin
     if(!gmii_rst_n)begin
@@ -224,8 +224,8 @@ always @(posedge gmii_clk) begin
 end
 
 function [15:0]ip_chksum_func(
-input  wire  [31:0] pre_chksum            ,
-input  wire  [31:0] dst_ip                ,
+input  wire  [31:0] pre_chksum,
+input  wire  [31:0] dst_ip,
 input  wire  [31:0] src_ip
 );
 reg  [31:0] chk_sum_temp1;

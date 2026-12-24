@@ -35,59 +35,59 @@ module axi_eth2uart_reg #(
         // width of s_axi address bus
         parameter integer C_S_AXI_ADDR_WIDTH    = 7
     )(
-        input  wire                                 s_axi_aclk          ,
-        input  wire                                 s_axi_aresetn       ,
-        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_awaddr        ,
-        input  wire  [2:0]                          s_axi_awprot        ,
-        input  wire                                 s_axi_awvalid       ,
-        output wire                                 s_axi_awready       ,
-        input  wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_wdata         ,
-        input  wire  [(C_S_AXI_DATA_WIDTH/8)-1 : 0] s_axi_wstrb         ,
-        input  wire                                 s_axi_wvalid        ,
-        output wire                                 s_axi_wready        ,
-        output wire  [1:0]                          s_axi_bresp         ,
-        output wire                                 s_axi_bvalid        ,
-        input  wire                                 s_axi_bready        ,
-        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_araddr        ,
-        input  wire  [2:0]                          s_axi_arprot        ,
-        input  wire                                 s_axi_arvalid       ,
-        output wire                                 s_axi_arready       ,
-        output wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_rdata         ,
-        output wire  [1:0]                          s_axi_rresp         ,
-        output wire                                 s_axi_rvalid        ,
-        input  wire                                 s_axi_rready        ,
-        output wire                                 syc_asyc_switch     ,  // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
+        input  wire                                 s_axi_aclk,
+        input  wire                                 s_axi_aresetn,
+        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_awaddr,
+        input  wire  [2:0]                          s_axi_awprot,
+        input  wire                                 s_axi_awvalid,
+        output wire                                 s_axi_awready,
+        input  wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_wdata,
+        input  wire  [(C_S_AXI_DATA_WIDTH/8)-1 : 0] s_axi_wstrb,
+        input  wire                                 s_axi_wvalid,
+        output wire                                 s_axi_wready,
+        output wire  [1:0]                          s_axi_bresp,
+        output wire                                 s_axi_bvalid,
+        input  wire                                 s_axi_bready,
+        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_araddr,
+        input  wire  [2:0]                          s_axi_arprot,
+        input  wire                                 s_axi_arvalid,
+        output wire                                 s_axi_arready,
+        output wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_rdata,
+        output wire  [1:0]                          s_axi_rresp,
+        output wire                                 s_axi_rvalid,
+        input  wire                                 s_axi_rready,
+        output wire                                 syc_asyc_switch,       // 老寄存器兼容位，DEC-44 不作为运行期同步/异步开关
         output wire  [2:0]                          tx_frame_start_count,
-        output wire  [2:0]                          tx_frame_end_count  ,
+        output wire  [2:0]                          tx_frame_end_count,
         output wire  [2:0]                          rx_frame_start_count,
-        output wire  [2:0]                          rx_frame_end_count  ,
-        output wire  [31:0]                         src_ip              ,
-        output wire  [47:0]                         src_mac             ,
-        output wire  [31:0]                         dst_ip              ,
-        output wire  [47:0]                         dst_mac             ,
-        output wire  [15:0]                         src_port            ,
-        output wire  [15:0]                         dst_port            ,
-        output wire  [31:0]                         uart_config         ,
-        output wire  [31:0]                         delay_time          ,
-        output wire  [31:0]                         syc_clk_cnt         ,
-        output wire                                 uart_485_422_sel    ,  //0x58 bit0: 1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+        output wire  [2:0]                          rx_frame_end_count,
+        output wire  [31:0]                         src_ip,
+        output wire  [47:0]                         src_mac,
+        output wire  [31:0]                         dst_ip,
+        output wire  [47:0]                         dst_mac,
+        output wire  [15:0]                         src_port,
+        output wire  [15:0]                         dst_port,
+        output wire  [31:0]                         uart_config,
+        output wire  [31:0]                         delay_time,
+        output wire  [31:0]                         syc_clk_cnt,
+        output wire                                 uart_485_422_sel,      //0x58 bit0: 1=RS-485 半双工  0=RS-422 全双工（DEC-45）
 
-        input  wire  [31:0]                         send_byte_cnt       ,
+        input  wire  [31:0]                         send_byte_cnt,
         input  wire  [31:0]                         receive_byte_cnt
 
     );
 
     // axi4lite signals
-    reg  [C_S_AXI_ADDR_WIDTH-1 : 0] axi_awaddr ;
-    reg                            axi_awready;
-    reg                            axi_wready ;
-    reg  [1:0]                      axi_bresp  ;
-    reg                            axi_bvalid ;
-    reg  [C_S_AXI_ADDR_WIDTH-1 : 0] axi_araddr ;
-    reg                            axi_arready;
-    reg  [C_S_AXI_DATA_WIDTH-1 : 0] axi_rdata  ;
-    reg  [1:0]                      axi_rresp  ;
-    reg                            axi_rvalid ;
+    reg  [C_S_AXI_ADDR_WIDTH-1 : 0] axi_awaddr;
+    reg                             axi_awready;
+    reg                             axi_wready;
+    reg  [1:0]                      axi_bresp;
+    reg                             axi_bvalid;
+    reg  [C_S_AXI_ADDR_WIDTH-1 : 0] axi_araddr;
+    reg                             axi_arready;
+    reg  [C_S_AXI_DATA_WIDTH-1 : 0] axi_rdata;
+    reg  [1:0]                      axi_rresp;
+    reg                             axi_rvalid;
 
     /*
     example-specific design signals
@@ -102,41 +102,41 @@ module axi_eth2uart_reg #(
     ------------------------------------------------
     -- number of slave registers 30
     */
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg0    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg1    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg2    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg3    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg4    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg5    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg6    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg7    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg8    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg9    ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg10   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg11   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg12   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg13   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg14   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg15   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg16   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg17   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg18   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg19   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg20   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg21   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg22   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg23   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg24   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg25   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg26   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg27   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg28   ;
-    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg29   ;
-    wire                         slv_reg_rden;
-    wire                         slv_reg_wren;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg0;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg1;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg2;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg3;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg4;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg5;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg6;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg7;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg8;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg9;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg10;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg11;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg12;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg13;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg14;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg15;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg16;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg17;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg18;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg19;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg20;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg21;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg22;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg23;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg24;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg25;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg26;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg27;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg28;
+    reg  [C_S_AXI_DATA_WIDTH-1:0] slv_reg29;
+    wire                          slv_reg_rden;
+    wire                          slv_reg_wren;
     reg  [C_S_AXI_DATA_WIDTH-1:0] reg_data_out;
     integer  byte_index;
-    reg  aw_en;
+    reg   aw_en;
 
     // i/o connections assignments
 

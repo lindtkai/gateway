@@ -32,19 +32,19 @@ A1 µ¥Í¨µÀ»º´æ¿Ú¾¶Îª 2048B£¨DEC-13£©£¬µ¥Ö¡ÉÏÏÞ 1440B£¨DEC-12£©£¬ÕûÖ¡¶ªÆú¶ø·ÇÖð×Ö½
 `timescale 1 ns / 1 ps
 
 module eth_rx_top(
-    input  wire         rs232_clk        ,
-    input  wire         gmii_clk         ,
-    input  wire         gmii_rst_n       ,
+    input  wire         rs232_clk,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
     input[7:0]      gmii_rxd          ,
     input            gmii_rx_dv        ,
 
-    input  wire  [47:0] rs232_local_mac  ,
-    input  wire         rd_data_en       ,
-    input  wire         rd_length_en     ,
+    input  wire  [47:0] rs232_local_mac,
+    input  wire         rd_data_en,
+    input  wire         rd_length_en,
     output[7:0]     rx_data_out       ,
     output[10:0]    fream_length_out  ,
     output wire         length_fifo_empty,
-    output wire         data_fifo_empty  ,  //ldk  20240605 add
+    output wire         data_fifo_empty,    //ldk  20240605 add
     output reg   [31:0] drop_cnt
 );
 
@@ -55,26 +55,26 @@ parameter  eth_rx_idle         = 3'd0  ,
 		       eth_rx_finish       = 3'd4  ;
 
 reg[2:0]  eth_recv_state;
-reg       gmii_rx_dv_0  ;
+reg   gmii_rx_dv_0;
 reg[7:0]  gmii_rxd_0    ;
-reg       gmii_rx_dv_1  ;
+reg   gmii_rx_dv_1;
 reg[7:0]  gmii_rxd_1    ;
-reg       gmii_rx_dv_2  ;
+reg   gmii_rx_dv_2;
 reg[7:0]  gmii_rxd_2    ;
-reg       gmii_rx_dv_3  ;
+reg   gmii_rx_dv_3;
 reg[7:0]  gmii_rxd_3    ;
 reg[10:0] rx_data_cnt   ;
 reg[10:0] fream_length  ;
 reg[47:0] dst_mac       ;
 reg[15:0] udp_leng      ;
 
-wire fream_eof   ;
-wire wr_data_en  ;
-wire wr_length_en;
+wire  fream_eof;
+wire  wr_data_en;
+wire  wr_length_en;
 wire[11:0]wr_data_count ;
 
 reg  [31:0] fifo_rst_cnt;
-reg        fifo_rst    ;
+reg         fifo_rst;
 
 always @(posedge gmii_clk)begin
     if(!gmii_rst_n)begin

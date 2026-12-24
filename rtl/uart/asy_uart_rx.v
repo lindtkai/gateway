@@ -99,28 +99,28 @@ module asy_uart_rx (
     时钟与复位：sys_clk 为 125M 统一域，驱动采样状态机与两路 FIFO 写侧；
     rx_fifo_clk 为上层读取时钟，与 sys_clk 异步，FIFO 写满/读空分别落在各自域
     */
-    input  wire         sys_clk         ,  // 串口接收工作时钟，125M 统一域
-    input  wire         rx_fifo_clk     ,  // 上层读取时钟，与 sys_clk 异步，FIFO 完成 CDC
-    input  wire         sys_rst_n       ,  // 低有效复位，同时将双口 FIFO 清零
+    input  wire         sys_clk,      // 串口接收工作时钟，125M 统一域
+    input  wire         rx_fifo_clk,  // 上层读取时钟，与 sys_clk 异步，FIFO 完成 CDC
+    input  wire         sys_rst_n,    // 低有效复位，同时将双口 FIFO 清零
 
     /*
     上层配置与物理输入：uart_config 在 RX_IDLE 锁存，uart_mode / rx_delay_time 仅保留
     老接口兼容（断帧已改为 3.5 字符自适应，DEC-32），uart_rx 为外部异步串行电平
     */
     input  wire         uart_485_422_sel,  // 保留上层接口兼容；422 固定全双工，RX 侧不参与方向控制（DEC-45）
-    input  wire  [31:0] uart_config     ,  // 波特率/数据位/校验/停止位配置字，仅在 RX_IDLE 锁存避免中途变参
-    input  wire  [31:0] uart_mode       ,  // 保留上层模式字兼容，本核心只处理异步字节流
-    input  wire         uart_rx         ,  // 物理层串行输入，低电平为起始位
-    input  wire         rx_data_rden    ,  // 上层读字节 FIFO 使能
-    input  wire         rx_length_rden  ,  // 上层读帧长 FIFO 使能
-    input  wire  [31:0] rx_delay_time   ,  // 保留上层接口兼容；断帧已改为 3.5 字符自适应，本端口不参与判定
+    input  wire  [31:0] uart_config,       // 波特率/数据位/校验/停止位配置字，仅在 RX_IDLE 锁存避免中途变参
+    input  wire  [31:0] uart_mode,         // 保留上层模式字兼容，本核心只处理异步字节流
+    input  wire         uart_rx,           // 物理层串行输入，低电平为起始位
+    input  wire         rx_data_rden,      // 上层读字节 FIFO 使能
+    input  wire         rx_length_rden,    // 上层读帧长 FIFO 使能
+    input  wire  [31:0] rx_delay_time,     // 保留上层接口兼容；断帧已改为 3.5 字符自适应，本端口不参与判定
 
     // 输出：两路 FIFO 的读数据与空标志均在 rx_fifo_clk 域，receive_byte_cnt 在 sys_clk 域
-    output wire  [7:0]  rx_data_rdata   ,  // 字节 FIFO 读出数据（rx_fifo_clk 域）
-    output wire         rx_data_empty   ,  // 字节 FIFO 空标志（rx_fifo_clk 域）
-    output wire  [10:0] rx_length_data  ,  // 帧长 FIFO 读出值，11 位可覆盖 1440B 上限
-    output wire         rx_length_empty ,  // 帧长 FIFO 空标志（rx_fifo_clk 域）
-    output reg   [31:0] receive_byte_cnt   // 本通道累计接收字节数，供上层 32 位读清零计数
+    output wire  [7:0]  rx_data_rdata,    // 字节 FIFO 读出数据（rx_fifo_clk 域）
+    output wire         rx_data_empty,    // 字节 FIFO 空标志（rx_fifo_clk 域）
+    output wire  [10:0] rx_length_data,   // 帧长 FIFO 读出值，11 位可覆盖 1440B 上限
+    output wire         rx_length_empty,  // 帧长 FIFO 空标志（rx_fifo_clk 域）
+    output reg   [31:0] receive_byte_cnt  // 本通道累计接收字节数，供上层 32 位读清零计数
 );
 
     /*
@@ -168,11 +168,11 @@ module asy_uart_rx (
     parity_err 与 frame_err 均为单拍脉冲，避免持续电平被误多次统计
     单拍错误标志：复位清零；不跨时钟传递，由后续时序块锁存成层次化错误状态
     */
-    reg  parity_err ;
-    reg  frame_err  ;
-    reg  int_uart   ;
-    reg  rx_overflow;
-    reg  rx_finish  ;
+    reg   parity_err;
+    reg   frame_err;
+    reg   int_uart;
+    reg   rx_overflow;
+    reg   rx_finish;
 
     /*
     配置字位域表（与 asy_uart_tx / 《寄存器手册》UART IP 窗口一致）：
@@ -189,23 +189,23 @@ module asy_uart_rx (
     [25]=固定校验位 [24]=奇/偶校验 [23:0]=波特率分频（125M/baud）
     两个 FIFO 共用低有效异步复位，写域与读域复位均由 sys_rst_n 取反产生
     */
-    wire       fifo_reset       ;
-    wire [27:0] clocks_per_baud  ;
-    wire [27:0] break_condition  ;
-    wire [27:0] half_baud        ;
-    wire [1:0]  data_bits        ;
-    wire       use_parity       ;
-    wire       parity_odd       ;
-    wire       fixd_parity      ;
-    wire       dblstop          ;
-    wire [23:0] bsp_cnt          ;
-    wire       int_enable       ;
-    wire [9:0]  int_data_count   ;
-    reg  [19:0] int_cnt          ;
-    reg        parity_err_r     ;
-    reg  [31:0] uart_config_r    ;
-    reg  [27:0] baud_counter     ;
-    reg        zero_baud_counter;
+    wire        fifo_reset;
+    wire [27:0] clocks_per_baud;
+    wire [27:0] break_condition;
+    wire [27:0] half_baud;
+    wire [1:0]  data_bits;
+    wire        use_parity;
+    wire        parity_odd;
+    wire        fixd_parity;
+    wire        dblstop;
+    wire [23:0] bsp_cnt;
+    wire        int_enable;
+    wire [9:0]  int_data_count;
+    reg  [19:0] int_cnt;
+    reg         parity_err_r;
+    reg  [31:0] uart_config_r;
+    reg  [27:0] baud_counter;
+    reg         zero_baud_counter;
     /*
     接收数据通路：rx_wrda 按 UART 低位先收组装字节，rx_wren 为单拍写脉冲；
     rx_len_wrda 为 11 位（可覆盖 1440B 上限），与字节 FIFO 写入同拍递增，
@@ -216,22 +216,22 @@ module asy_uart_rx (
     状态寄存器与数据通路寄存器分开声明：状态机只复位 cur_state/nxt_state，
     移位寄存器 rx_wrda 由各数据块独立清零，避免整片复位网络扇出过大（§7.3.2）
     */
-    reg        rx_wren     ;
-    reg  [7:0]  rx_wrda     ;
-    reg        rx_len_wren ;
-    reg  [10:0] rx_len_wrda ;
-    reg  [1:0]  len_state   ;
-    reg  [3:0]  cur_state   ;
-    reg  [3:0]  nxt_state   ;
-    reg        uart_rx_r0  ;
-    reg        uart_rx_r2  ;
-    reg        calc_parity ;
-    reg  [27:0] chg_counter ;
-    reg        rx_line_idle;
+    reg         rx_wren;
+    reg  [7:0]  rx_wrda;
+    reg         rx_len_wren;
+    reg  [10:0] rx_len_wrda;
+    reg  [1:0]  len_state;
+    reg  [3:0]  cur_state;
+    reg  [3:0]  nxt_state;
+    reg         uart_rx_r0;
+    reg         uart_rx_r2;
+    reg         calc_parity;
+    reg  [27:0] chg_counter;
+    reg         rx_line_idle;
 
-    reg  rx_length_empty_r;
-    reg  first_int        ;
-    reg  recv_en          ;
+    reg   rx_length_empty_r;
+    reg   first_int;
+    reg   recv_en;
 
     /*
     断帧与缓存门控：delay_50ms_cnt 沿用老信号名但语义已改为 3.5 字符自适应超时，
@@ -242,12 +242,12 @@ module asy_uart_rx (
     断帧计数器命名沿用老源码 delay_50ms_cnt，但已改为 3.5 字符自适应超时（DEC-32）；
     char_bits_total 为单字符总位数，rx_frame_timeout 由二者与波特率分频派生
     */
-    reg  [3:0] delay_50ms_cnt   ;
-    reg  [3:0] char_bits_total  ;  //一个字符的总位宽: 起始位1 + 数据位 + 校验位 + 停止位
-    reg       cnt_start        ;
-    wire      rx_data_fifo_full;
-    wire      rx_fifo_wren     ;   // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
-    reg       rx_frame_oversize;   // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
+    reg  [3:0] delay_50ms_cnt;
+    reg  [3:0] char_bits_total;    //一个字符的总位宽: 起始位1 + 数据位 + 校验位 + 停止位
+    reg        cnt_start;
+    wire       rx_data_fifo_full;
+    wire       rx_fifo_wren;       // 整帧丢包门控：FIFO 满或帧长超 1440B 时停止写入（DEC-12/14）
+    reg        rx_frame_oversize;  // 当前帧已超 1440B 上限，整帧丢弃且不写帧长（DEC-12）
 
     /*
     配置字段拆位：全部由锁存后的 uart_config_r 产生，保证一帧内参数稳定；
@@ -280,7 +280,7 @@ module asy_uart_rx (
     -----------------------------------------------------------------------
     */
     wire [31:0] rx_delay_time_auto;
-    wire [31:0] rx_frame_timeout  ;
+    wire [31:0] rx_frame_timeout;
     /*
     3.5 字符超时 = 单字符位宽 × 波特率分频 × 7 / 2；
     右移 1 位代替除以 2，综合为纯移位线；字符总位宽随校验/停止位动态变化，

@@ -31,20 +31,20 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
 `timescale 1 ns / 1 ps
 
 module stream_valid_tx(
-    input  wire         rs232_clk         ,
-    input  wire         gmii_clk          ,
-    input  wire         gmii_rst_n        ,
+    input  wire         rs232_clk,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
 
-    input  wire  [47:0] rs232_local_mac   ,
-    input  wire         rd_data_en        ,
-    input  wire         rd_length_en      ,
+    input  wire  [47:0] rs232_local_mac,
+    input  wire         rd_data_en,
+    input  wire         rd_length_en,
     output[7:0]     rx_data_out       ,
     output[10:0]    fream_length_out  ,
-    output wire         length_fifo_empty ,
-    output wire         data_fifo_empty   ,  //ldk  20240605 add
-    input  wire  [7:0]  s_axis_tdata      ,
+    output wire         length_fifo_empty,
+    output wire         data_fifo_empty,     //ldk  20240605 add
+    input  wire  [7:0]  s_axis_tdata,
     input  wire         s_axis_tdata_valid,
-    input  wire         s_axis_tdata_last ,
+    input  wire         s_axis_tdata_last,
     output wire         s_axis_tdata_ready
 );
 
@@ -55,30 +55,30 @@ parameter  eth_rx_idle         = 3'd0  ,
 		   eth_rx_finish       = 3'd4  ;
 
 reg[2:0]    eth_recv_state;
-reg       s_axis_tdata_valid_0;
-reg  [7:0] s_axis_tdata_0      ;
-reg       s_axis_tdata_valid_1;
-reg  [7:0] s_axis_tdata_1      ;
-reg       s_axis_tdata_valid_2;
-reg  [7:0] s_axis_tdata_2      ;
-reg       s_axis_tdata_valid_3;
-reg  [7:0] s_axis_tdata_3      ;
-reg       s_axis_tdata_last_0 ;
+reg        s_axis_tdata_valid_0;
+reg  [7:0] s_axis_tdata_0;
+reg        s_axis_tdata_valid_1;
+reg  [7:0] s_axis_tdata_1;
+reg        s_axis_tdata_valid_2;
+reg  [7:0] s_axis_tdata_2;
+reg        s_axis_tdata_valid_3;
+reg  [7:0] s_axis_tdata_3;
+reg        s_axis_tdata_last_0;
 
-reg  [10:0] rx_data_cnt ;
+reg  [10:0] rx_data_cnt;
 reg  [10:0] fream_length;
-reg  [47:0] dst_mac     ;
-reg  [15:0] udp_leng    ;
+reg  [47:0] dst_mac;
+reg  [15:0] udp_leng;
 
-wire fream_eof   ;
-wire wr_data_en  ;
-wire wr_length_en;
+wire  fream_eof;
+wire  wr_data_en;
+wire  wr_length_en;
 wire[11:0]wr_data_count ;
 
 reg  [31:0] fifo_rst_cnt;
-reg        fifo_rst    ;
-reg  [7:0]  cnt_stream  ;
-wire       cnt_flag    ;
+reg         fifo_rst;
+reg  [7:0]  cnt_stream;
+wire        cnt_flag;
     //add by huanghao
 assign s_axis_tdata_ready = 1;
 

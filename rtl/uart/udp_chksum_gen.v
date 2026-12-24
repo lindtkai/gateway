@@ -44,13 +44,13 @@ module udp_chksum_gen(
     clock & reset signals
     -----------------------------------------------------------------------------------
     */
-    input  wire         gmii_clk       ,
-    input  wire         gmii_rst_n     ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
     //-----------------------------------------------------------------------------------
 	input  wire         udp_chksum_en_i,
-	input  wire  [15:0] udp_data_i     ,
-	input  wire         udp_data_en_i  ,
-	input  wire         udp_init_i     ,
+	input  wire  [15:0] udp_data_i,
+	input  wire         udp_data_en_i,
+	input  wire         udp_init_i,
 	input  wire         udp_chksum_rd_i,
 	output wire  [15:0] udp_chksum_o
 );

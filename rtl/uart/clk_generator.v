@@ -32,20 +32,20 @@ A1 的同步/异步选择改为 axi_eth2uart.v 的编译期 parameter C_SYNC_MODE，不走运行时
 `timescale 1ns / 1ps
 
 module clk_generator(
-    input  wire         sys_clk      ,
-    input  wire         reset_n      ,
-    output wire         clk_syc      ,
+    input  wire         sys_clk,
+    input  wire         reset_n,
+    output wire         clk_syc,
     output wire         clk_syc_phase,
-    output reg          resset_syc   ,
+    output reg          resset_syc,
     input  wire  [31:0] syc_clk_cnt
 
     );
 
-    reg  [31:0] clk_phase_cnt ;
-    reg  [31:0] clk_cnt       ;
-    reg        clk_syc1      ;
-    reg        clk_syc_phase1;
-    reg  [31:0] reset_cnt     ;
+    reg  [31:0] clk_phase_cnt;
+    reg  [31:0] clk_cnt;
+    reg         clk_syc1;
+    reg         clk_syc_phase1;
+    reg  [31:0] reset_cnt;
 
     always @(posedge sys_clk or negedge reset_n)begin
         if(reset_n ==1'b0)begin

@@ -30,19 +30,19 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
 module frame_tx_asyc(
-    input  wire         clk              ,
-    input  wire         rst              ,
+    input  wire         clk,
+    input  wire         rst,
     //read_fifo_length
     input  wire         length_fifo_empty,
     output reg          length_fifo_rd_en,
-    input  wire  [10:0] length_fifo_data ,
+    input  wire  [10:0] length_fifo_data,
     //read_data_fifo
-    output wire         rs232_fifo_clk   ,
-    input  wire         rdata_fifo_empty ,
-    output reg          rdata_fifo_rd_en ,
-    input  wire  [7:0]  rdata_fifo_data  ,
-    output reg   [7:0]  wirte_data_asyc  ,
-    output reg          wirte_wen_asyc   ,
+    output wire         rs232_fifo_clk,
+    input  wire         rdata_fifo_empty,
+    output reg          rdata_fifo_rd_en,
+    input  wire  [7:0]  rdata_fifo_data,
+    output reg   [7:0]  wirte_data_asyc,
+    output reg          wirte_wen_asyc,
     input  wire         tx_finish_asyc
 
     );
@@ -69,11 +69,11 @@ module frame_tx_asyc(
     localparam HIGHT              = 1'b1;
     localparam LOW                = 1'b0;
     //-------------------------------------//
-    reg  [15:0] nxt_state    ;
+    reg  [15:0] nxt_state;
     reg  [15:0] current_state;
-    reg  [2:0]  state_cnt    ;
-    reg        done_data2crc;
-    reg  [10:0] length_count ;
+    reg  [2:0]  state_cnt;
+    reg         done_data2crc;
+    reg  [10:0] length_count;
     /*
     -------------------------------------//
     define  wirtefifo
@@ -81,8 +81,8 @@ module frame_tx_asyc(
     --------------------------------------//
     */
 
-    wire       wirte_fifo_full;
-    reg  [10:0] frame_count    ;
+    wire        wirte_fifo_full;
+    reg  [10:0] frame_count;
     reg  [10:0] frame_count_reg;
     /*
     -------------------------------------//

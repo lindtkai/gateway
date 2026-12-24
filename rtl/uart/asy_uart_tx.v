@@ -31,18 +31,18 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
   4) 老源码原有中文注释与仓库外原件溯源路径按原件保留（P-10）。
 */
     module asy_uart_tx(
-        input wire  uart_485_422_sel ,   //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
+        input wire  uart_485_422_sel,  //1=RS-485 半双工(方向自适应)  0=RS-422 全双工（DEC-45）
 
-        input  wire         sys_clk         ,
-        input  wire         sys_rst_n       ,
-        input  wire  [31:0] uart_config     ,
-        input  wire  [31:0] uart_mode       ,
-        input  wire         tx_wren         ,
-        input  wire  [7:0]  tx_wrda         ,
-        input  wire  [31:0] tx_delay_time   ,
-        output wire         uart_tx_enable  ,
-        output wire         uart_rx_enable  ,
-        output reg          uart_tx         ,
+        input  wire         sys_clk,
+        input  wire         sys_rst_n,
+        input  wire  [31:0] uart_config,
+        input  wire  [31:0] uart_mode,
+        input  wire         tx_wren,
+        input  wire  [7:0]  tx_wrda,
+        input  wire  [31:0] tx_delay_time,
+        output wire         uart_tx_enable,
+        output wire         uart_rx_enable,
+        output reg          uart_tx,
         output reg          tx_finish_asyc
 
     );
@@ -70,37 +70,37 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     localparam [3:0]  TX_SHIFT_LAST  = TX_SECOND_STOP;  //移位发送的最后一个状态(第二停止位)
     localparam [7:0]  RS485_SETUP    = 8'd20;           //485 方向建立时间: DE 提前于起始位的系统时钟个数
 
-    wire tx_full;
-    reg  tx_busy;
+    wire  tx_full;
+    reg   tx_busy;
     wire[23:0]  clocks_per_baud  ;
     wire[27:0]  break_condition  ;
     wire[1:0]  data_bits        ;
-    wire       use_parity       ;
-    wire       fixd_parity      ;
-    wire       parity_odd       ;
-    wire       fixdp_value      ;
-    wire       dblstop          ;
-    reg  [31:0] uart_config_r    ;
-    reg  [23:0] baud_counter     ;
-    reg        calc_parity      ;
-    reg        zero_baud_counter;
-    reg  [3:0]  nxt_state        ;
-    reg        tx_empty_r0      ;
-    reg        tx_empty_r1      ;
-    wire       tx_empty         ;
-    reg  [31:0] delay_50ms       ;
+    wire        use_parity;
+    wire        fixd_parity;
+    wire        parity_odd;
+    wire        fixdp_value;
+    wire        dblstop;
+    reg  [31:0] uart_config_r;
+    reg  [23:0] baud_counter;
+    reg         calc_parity;
+    reg         zero_baud_counter;
+    reg  [3:0]  nxt_state;
+    reg         tx_empty_r0;
+    reg         tx_empty_r1;
+    wire        tx_empty;
+    reg  [31:0] delay_50ms;
 
     reg[3:0]    cur_state ;
-    reg         tx_rden   ;
+    reg   tx_rden;
     wire[7:0]   tx_rdata  ;
     reg[7:0]    send_data ;
-    reg         tx_send   ;
+    reg   tx_send;
 
-    reg        rs485_tx_hold  ;   //485 半双工发送窗口: 1=驱动总线  0=释放总线
-    reg  [23:0] rs485_hold_cnt ;  //最后一个停止位结束后的总线保持计数
+    reg         rs485_tx_hold;    //485 半双工发送窗口: 1=驱动总线  0=释放总线
+    reg  [23:0] rs485_hold_cnt;   //最后一个停止位结束后的总线保持计数
     reg  [7:0]  rs485_setup_cnt;  //起始位之前的方向建立计数
-    wire       tx_shifting    ;   //正在移位发送(起始位..停止位)
-    wire       rs485_dir_ready;   //485 方向已建立, 允许启动发送
+    wire        tx_shifting;      //正在移位发送(起始位..停止位)
+    wire        rs485_dir_ready;  //485 方向已建立, 允许启动发送
 
     assign clocks_per_baud = uart_config_r[23:0];
     assign data_bits       = uart_config_r[29:28];

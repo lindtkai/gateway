@@ -39,62 +39,62 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
         parameter integer C_SYNC_MODE           = 0   // DEC-44：0=异步串口（A1 取 0）；1=同步协议未定义，综合期报错
     )
     (
-        input  wire                                 s_axi_aclk        ,
-        input  wire                                 s_axi_aresetn     ,
-        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_awaddr      ,
-        input  wire  [2:0]                          s_axi_awprot      ,
-        input  wire                                 s_axi_awvalid     ,
-        output wire                                 s_axi_awready     ,
-        input  wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_wdata       ,
-        input  wire  [(C_S_AXI_DATA_WIDTH/8)-1 : 0] s_axi_wstrb       ,
-        input  wire                                 s_axi_wvalid      ,
-        output wire                                 s_axi_wready      ,
-        output wire  [1:0]                          s_axi_bresp       ,
-        output wire                                 s_axi_bvalid      ,
-        input  wire                                 s_axi_bready      ,
-        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_araddr      ,
-        input  wire  [2:0]                          s_axi_arprot      ,
-        input  wire                                 s_axi_arvalid     ,
-        output wire                                 s_axi_arready     ,
-        output wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_rdata       ,
-        output wire  [1:0]                          s_axi_rresp       ,
-        output wire                                 s_axi_rvalid      ,
-        input  wire                                 s_axi_rready      ,
-        input  wire                                 rx_rs232_clk_syc  ,
-        input  wire                                 uart_rx           ,
-        output wire                                 uart_tx           ,
-        output wire                                 uart_tx_enable    ,
-        output wire                                 uart_rx_enable    ,
-        output wire                                 uart_tx_clk_syc   ,
-        input  wire                                 axis_aclk         ,
-        input  wire                                 axis_rstn         ,
-        input  wire                                 gmii_clk          ,
-        input  wire                                 gmii_rst_n        ,
-        input  wire  [7:0]                          gmii_rxd          ,
-        input  wire                                 gmii_rx_dv        ,
-        output wire  [7:0]                          gmii_txd          ,
-        output wire                                 gmii_txd_dv       ,
-        output wire                                 gmii_txd_er       ,
+        input  wire                                 s_axi_aclk,
+        input  wire                                 s_axi_aresetn,
+        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_awaddr,
+        input  wire  [2:0]                          s_axi_awprot,
+        input  wire                                 s_axi_awvalid,
+        output wire                                 s_axi_awready,
+        input  wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_wdata,
+        input  wire  [(C_S_AXI_DATA_WIDTH/8)-1 : 0] s_axi_wstrb,
+        input  wire                                 s_axi_wvalid,
+        output wire                                 s_axi_wready,
+        output wire  [1:0]                          s_axi_bresp,
+        output wire                                 s_axi_bvalid,
+        input  wire                                 s_axi_bready,
+        input  wire  [C_S_AXI_ADDR_WIDTH-1 : 0]     s_axi_araddr,
+        input  wire  [2:0]                          s_axi_arprot,
+        input  wire                                 s_axi_arvalid,
+        output wire                                 s_axi_arready,
+        output wire  [C_S_AXI_DATA_WIDTH-1 : 0]     s_axi_rdata,
+        output wire  [1:0]                          s_axi_rresp,
+        output wire                                 s_axi_rvalid,
+        input  wire                                 s_axi_rready,
+        input  wire                                 rx_rs232_clk_syc,
+        input  wire                                 uart_rx,
+        output wire                                 uart_tx,
+        output wire                                 uart_tx_enable,
+        output wire                                 uart_rx_enable,
+        output wire                                 uart_tx_clk_syc,
+        input  wire                                 axis_aclk,
+        input  wire                                 axis_rstn,
+        input  wire                                 gmii_clk,
+        input  wire                                 gmii_rst_n,
+        input  wire  [7:0]                          gmii_rxd,
+        input  wire                                 gmii_rx_dv,
+        output wire  [7:0]                          gmii_txd,
+        output wire                                 gmii_txd_dv,
+        output wire                                 gmii_txd_er,
     //axi port
 
         input  wire                                 m_axis_tdata_ready,
-        output wire  [7:0]                          m_axis_tdata      ,
-        output wire                                 m_axis_tdata_last ,
+        output wire  [7:0]                          m_axis_tdata,
+        output wire                                 m_axis_tdata_last,
         output wire                                 m_axis_tdata_valid,
-        output wire  [47:0]                         d_mac             ,
-        output wire  [47:0]                         s_mac             ,
-        output wire                                 d_mac_en          ,
-        output wire                                 s_mac_en          ,
-        input  wire  [7:0]                          s_axis_tdata      ,
+        output wire  [47:0]                         d_mac,
+        output wire  [47:0]                         s_mac,
+        output wire                                 d_mac_en,
+        output wire                                 s_mac_en,
+        input  wire  [7:0]                          s_axis_tdata,
         input  wire                                 s_axis_tdata_valid,
-        input  wire                                 s_axis_tdata_last ,
+        input  wire                                 s_axis_tdata_last,
         output wire                                 s_axis_tdata_ready
     );
 
-    wire [31:0] src_ip  ;
-    wire [47:0] src_mac ;
-    wire [31:0] dst_ip  ;
-    wire [47:0] dst_mac ;
+    wire [31:0] src_ip;
+    wire [47:0] src_mac;
+    wire [31:0] dst_ip;
+    wire [47:0] dst_mac;
     wire [15:0] src_port;
     wire [15:0] dst_port;
 
@@ -103,12 +103,12 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
 发???端
 ---------------------------------------------------------------------
 */
-    wire [31:0] syc_clk_cnt         ;
-    wire [31:0] delay_time          ;
-    wire       sync_async_sw       ;
+    wire [31:0] syc_clk_cnt;
+    wire [31:0] delay_time;
+    wire        sync_async_sw;
     wire [2:0]  tx_frame_start_count;
-    wire [2:0]  tx_frame_end_count  ;
-    wire [31:0] uart_config         ;
+    wire [2:0]  tx_frame_end_count;
+    wire [31:0] uart_config;
 
 /*
 ---------------------------------------------------------------------
@@ -116,15 +116,15 @@ AXIS 相关端口为老 IP 兼容保留，A1 仅使用 GMII 通路（DEC-42）。
 ---------------------------------------------------------------------
 */
     wire [2:0] rx_frame_start_count;
-    wire [2:0] rx_frame_end_count  ;
+    wire [2:0] rx_frame_end_count;
 
-    wire rs232_rst_n_syc       ;
-    wire tx_rs232_clk_syc      ;
-    wire tx_rs232_clk_syc_phase;
+    wire  rs232_rst_n_syc;
+    wire  tx_rs232_clk_syc;
+    wire  tx_rs232_clk_syc_phase;
 
-        wire [31:0] send_byte_cnt   ;
+        wire [31:0] send_byte_cnt;
         wire [31:0] receive_byte_cnt;
-        wire       uart_485_422_sel;   //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+        wire        uart_485_422_sel;  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
 
 // Instantiation of Axi Bus 接口 S_AXI
     axi_eth2uart_reg # (

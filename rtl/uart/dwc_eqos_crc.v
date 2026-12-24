@@ -81,9 +81,9 @@ module dwc_eqos_crc (
 parameter IS_MCRC   =  0;
 
     // Register and wire declarations.
-    reg  [31:0] crc_reg  ;  // Stores the partially computed CRC.
-    wire [31:0] next_crc ;  // Combinatorial next CRC generation
-    wire       crc_match;
+    reg  [31:0] crc_reg;    // Stores the partially computed CRC.
+    wire [31:0] next_crc;   // Combinatorial next CRC generation
+    wire        crc_match;
 
     // Register tp store the current calculated next CRC.
     always @(posedge clk_crc_i or negedge rst_clk_crc_n) begin

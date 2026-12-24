@@ -64,62 +64,62 @@ module tb_axi_eth2uart_uart2eth;
     ---------------------------------------------------------------------
     s_axi
     */
-    reg        s_axi_aclk   ;
-    reg        s_axi_aresetn;
-    reg  [6:0]  s_axi_awaddr ;
-    reg  [2:0]  s_axi_awprot ;
-    reg        s_axi_awvalid;
-    wire       s_axi_awready;
-    reg  [31:0] s_axi_wdata  ;
-    reg  [3:0]  s_axi_wstrb  ;
-    reg        s_axi_wvalid ;
-    wire       s_axi_wready ;
-    wire [1:0]  s_axi_bresp  ;
-    wire       s_axi_bvalid ;
-    reg        s_axi_bready ;
-    reg  [6:0]  s_axi_araddr ;
-    reg  [2:0]  s_axi_arprot ;
-    reg        s_axi_arvalid;
-    wire       s_axi_arready;
-    wire [31:0] s_axi_rdata  ;
-    wire [1:0]  s_axi_rresp  ;
-    wire       s_axi_rvalid ;
-    reg        s_axi_rready ;
+    reg         s_axi_aclk;
+    reg         s_axi_aresetn;
+    reg  [6:0]  s_axi_awaddr;
+    reg  [2:0]  s_axi_awprot;
+    reg         s_axi_awvalid;
+    wire        s_axi_awready;
+    reg  [31:0] s_axi_wdata;
+    reg  [3:0]  s_axi_wstrb;
+    reg         s_axi_wvalid;
+    wire        s_axi_wready;
+    wire [1:0]  s_axi_bresp;
+    wire        s_axi_bvalid;
+    reg         s_axi_bready;
+    reg  [6:0]  s_axi_araddr;
+    reg  [2:0]  s_axi_arprot;
+    reg         s_axi_arvalid;
+    wire        s_axi_arready;
+    wire [31:0] s_axi_rdata;
+    wire [1:0]  s_axi_rresp;
+    wire        s_axi_rvalid;
+    reg         s_axi_rready;
 
     // uart
-    reg  rx_rs232_clk_syc;  // 同步时钟(本测试用异步, 仅占位)
-    reg  uart_rx         ;
-    wire uart_tx         ;
-    wire uart_tx_enable  ;
-    wire uart_rx_enable  ;
-    wire uart_tx_clk_syc ;
+    reg   rx_rs232_clk_syc;  // 同步时钟(本测试用异步, 仅占位)
+    reg   uart_rx;
+    wire  uart_tx;
+    wire  uart_tx_enable;
+    wire  uart_rx_enable;
+    wire  uart_tx_clk_syc;
 
     // axis / gmii
-    reg       axis_aclk  ;
-    reg       axis_rstn  ;
-    reg       gmii_clk   ;
-    reg       gmii_rst_n ;
-    reg  [7:0] gmii_rxd   ;
-    reg       gmii_rx_dv ;
-    wire [7:0] gmii_txd   ;
-    wire      gmii_txd_dv;
-    wire      gmii_txd_er;
+    reg        axis_aclk;
+    reg        axis_rstn;
+    reg        gmii_clk;
+    reg        gmii_rst_n;
+    reg  [7:0] gmii_rxd;
+    reg        gmii_rx_dv;
+    wire [7:0] gmii_txd;
+    wire       gmii_txd_dv;
+    wire       gmii_txd_er;
 
     // m_axis (UART->ETH 输出)
-    wire [7:0]  m_axis_tdata      ;
-    wire       m_axis_tdata_last ;
-    wire       m_axis_tdata_valid;
-    wire       m_axis_tdata_ready;   // 测试平台驱动, 恒 1
-    wire [47:0] d_mac             ;
-    wire [47:0] s_mac             ;
-    wire       d_mac_en          ;
-    wire       s_mac_en          ;
+    wire [7:0]  m_axis_tdata;
+    wire        m_axis_tdata_last;
+    wire        m_axis_tdata_valid;
+    wire        m_axis_tdata_ready;  // 测试平台驱动, 恒 1
+    wire [47:0] d_mac;
+    wire [47:0] s_mac;
+    wire        d_mac_en;
+    wire        s_mac_en;
 
     // s_axis (ETH->UART 输入, 本测试不使用, 接地)
-    reg  [7:0] s_axis_tdata      ;
-    reg       s_axis_tdata_valid;
-    reg       s_axis_tdata_last ;
-    wire      s_axis_tdata_ready;
+    reg  [7:0] s_axis_tdata;
+    reg        s_axis_tdata_valid;
+    reg        s_axis_tdata_last;
+    wire       s_axis_tdata_ready;
 
     /*
     ---------------------------------------------------------------------
@@ -356,8 +356,8 @@ module tb_axi_eth2uart_uart2eth;
     // 帧打印与简单自检
     integer fc;
     task print_frame(input integer len);
-        reg  [47:0] rf_dmac ;
-        reg  [47:0] rf_smac ;
+        reg  [47:0] rf_dmac;
+        reg  [47:0] rf_smac;
         reg  [15:0] rf_etype;
         begin
             rf_dmac = {frame_mem[8][7:0], frame_mem[9][7:0], frame_mem[10][7:0],
@@ -392,7 +392,7 @@ module tb_axi_eth2uart_uart2eth;
     */
     reg [7:0] tx_data [7:0];
     integer   tx_len;
-    reg [31:0] rd;
+    reg  [31:0] rd;
 
     initial begin
         // 初始化

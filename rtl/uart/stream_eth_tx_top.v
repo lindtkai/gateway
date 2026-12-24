@@ -32,32 +32,32 @@ v1.0  2026-12-24 20:20  lindt  规范化移植：补完整文件注释头、统一小端 [MSB:0]
 `timescale 1 ns / 1 ps
 
 module stream_eth_tx_top(
-    input  wire         gmii_clk              ,
-    input  wire         gmii_rst_n            ,
-    input  wire  [31:0] dst_ip                ,
-    input  wire  [47:0] dst_mac               ,
-    input  wire  [31:0] src_ip                ,
-    input  wire  [47:0] src_mac               ,
-    input  wire  [15:0] udp_src_port_i        ,
-    input  wire  [15:0] udp_dst_port_i        ,
-    input  wire  [10:0] rs232_fream_leng      ,
-    output reg          rs232_leng_rd_en      ,
-    output reg          rs232_data_rd_en      ,
-    input  wire  [7:0]  rs232_data_in         ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
+    input  wire  [31:0] dst_ip,
+    input  wire  [47:0] dst_mac,
+    input  wire  [31:0] src_ip,
+    input  wire  [47:0] src_mac,
+    input  wire  [15:0] udp_src_port_i,
+    input  wire  [15:0] udp_dst_port_i,
+    input  wire  [10:0] rs232_fream_leng,
+    output reg          rs232_leng_rd_en,
+    output reg          rs232_data_rd_en,
+    input  wire  [7:0]  rs232_data_in,
 
     input            rs232_fream_leng_empty,
     /*
     axi stream port
     MAC port
     */
-    output wire         s_mac_en              ,
-    output wire         d_mac_en              ,
-    output wire  [47:0] s_mac                 ,
-    output wire  [47:0] d_mac                 ,
+    output wire         s_mac_en,
+    output wire         d_mac_en,
+    output wire  [47:0] s_mac,
+    output wire  [47:0] d_mac,
     //axis port
-    output wire  [7:0]  m_axis_tdata          ,
-    output wire         m_axis_tdata_valid    ,
-    output wire         m_axis_tdata_last     ,
+    output wire  [7:0]  m_axis_tdata,
+    output wire         m_axis_tdata_valid,
+    output wire         m_axis_tdata_last,
     input  wire         m_axis_tdata_ready
 
 );
@@ -88,7 +88,7 @@ parameter  udp_chksum_2  = 8'h00;
     // payload 之前固定插入的 FF 填充字节数 (帧长随之 +FORMAT_FF_LEN)
 localparam  FORMAT_FF_LEN        = 16    ;
 
-reg  [15:0] IP_BYTES1_4 ;
+reg  [15:0] IP_BYTES1_4;
 reg  [15:0] UDP_LENGTH_2;
 reg  [15:0] eth_data_len;  // 实际发送的 UDP 数据区总长 (FF + payload + 填充)
 
@@ -96,17 +96,17 @@ reg[2:0]   eth_send_state;
 reg[7:0]    eth_data             ;
 reg[15:0]   eth_byte_cnt         ;
 reg[10:0]   rs232_fream_leng_reg ;
-reg         wr_en                ;
+reg   wr_en;
 reg[15:0]   udp_data_o           ;
-reg  udp_data_en_o;
-reg  udp_init_o   ;
+reg   udp_data_en_o;
+reg   udp_init_o;
 reg[15:0]   ip_chksum            ;
-reg         tx_start             ;
+reg   tx_start;
 
 wire[31:0]  pre_chksum           ;
 wire[15:0]  udp_chksum_o         ;
-wire udp_chksum_rd    ;
-wire eth_tx_fifo_empty;
+wire  udp_chksum_rd;
+wire  eth_tx_fifo_empty;
 
 always @(posedge gmii_clk)begin
     if(!gmii_rst_n)begin
@@ -234,8 +234,8 @@ always @(posedge gmii_clk) begin
 end
 
 function [15:0]ip_chksum_func(
-input  wire  [31:0] pre_chksum            ,
-input  wire  [31:0] dst_ip                ,
+input  wire  [31:0] pre_chksum,
+input  wire  [31:0] dst_ip,
 input  wire  [31:0] src_ip
 );
 reg  [31:0] chk_sum_temp1;

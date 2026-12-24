@@ -48,122 +48,122 @@ module  tb_axi_dma_fifo();
     parameter  integer C_M00_AXI_RUSER_WIDTH                 = 1;
     parameter  integer C_M00_AXI_BUSER_WIDTH                 = 1;
 
-reg  [C_DDR_FIFO_WR_DATA_WIDTH-1 : 0] ddr_fifo_din       ;
-reg                                  ddr_fifo_wr_en     ;
-wire                                 ddr_fifo_full      ;
-wire                                 ddr_fifo_prog_full ;
-wire                                 ddr_fifo_rd_en     ;
-wire [C_DDR_FIFO_RD_DATA_WIDTH-1 : 0] ddr_fifo_dout      ;
-wire                                 ddr_fifo_empty     ;
-wire                                 ddr_fifo_valid     ;
+reg  [C_DDR_FIFO_WR_DATA_WIDTH-1 : 0] ddr_fifo_din;
+reg                                   ddr_fifo_wr_en;
+wire                                  ddr_fifo_full;
+wire                                  ddr_fifo_prog_full;
+wire                                  ddr_fifo_rd_en;
+wire [C_DDR_FIFO_RD_DATA_WIDTH-1 : 0] ddr_fifo_dout;
+wire                                  ddr_fifo_empty;
+wire                                  ddr_fifo_valid;
 reg  [31:0]                           ddr_fifo_true_depth;
-wire [31:0]                           reg_status         ;
-reg                                  m00_axi_aclk       ;
-reg                                  m00_axi_aresetn    ;
-wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_awid       ;
-wire [C_M00_AXI_ADDR_WIDTH-1 : 0]     m00_axi_awaddr     ;
-wire [7:0]                            m00_axi_awlen      ;
-wire [2:0]                            m00_axi_awsize     ;
-wire [1:0]                            m00_axi_awburst    ;
-wire                                 m00_axi_awlock     ;
-wire [3:0]                            m00_axi_awcache    ;
-wire [2:0]                            m00_axi_awprot     ;
-wire [3:0]                            m00_axi_awqos      ;
-wire [C_M00_AXI_AWUSER_WIDTH-1 : 0]   m00_axi_awuser     ;
-wire                                 m00_axi_awvalid    ;
-wire                                 m00_axi_awready    ;
-wire [C_M00_AXI_DATA_WIDTH-1 : 0]     m00_axi_wdata      ;
-wire [C_M00_AXI_DATA_WIDTH/8-1 : 0]   m00_axi_wstrb      ;
-wire                                 m00_axi_wlast      ;
-wire [C_M00_AXI_WUSER_WIDTH-1 : 0]    m00_axi_wuser      ;
-wire                                 m00_axi_wvalid     ;
-wire                                 m00_axi_wready     ;
-wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_bid        ;
-wire [1:0]                            m00_axi_bresp      ;
-wire [C_M00_AXI_BUSER_WIDTH-1 : 0]    m00_axi_buser      ;
-wire                                 m00_axi_bvalid     ;
-wire                                 m00_axi_bready     ;
-wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_arid       ;
-wire [C_M00_AXI_ADDR_WIDTH-1 : 0]     m00_axi_araddr     ;
-wire [7:0]                            m00_axi_arlen      ;
-wire [2:0]                            m00_axi_arsize     ;
-wire [1:0]                            m00_axi_arburst    ;
-wire                                 m00_axi_arlock     ;
-wire [3:0]                            m00_axi_arcache    ;
-wire [2:0]                            m00_axi_arprot     ;
-wire [3:0]                            m00_axi_arqos      ;
-wire [C_M00_AXI_ARUSER_WIDTH-1 : 0]   m00_axi_aruser     ;
-wire                                 m00_axi_arvalid    ;
-wire                                 m00_axi_arready    ;
-wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_rid        ;
-wire [C_M00_AXI_DATA_WIDTH-1 : 0]     m00_axi_rdata      ;
-wire [1:0]                            m00_axi_rresp      ;
-wire                                 m00_axi_rlast      ;
-wire [C_M00_AXI_RUSER_WIDTH-1 : 0]    m00_axi_ruser      ;
-wire                                 m00_axi_rvalid     ;
-wire                                 m00_axi_rready     ;
+wire [31:0]                           reg_status;
+reg                                   m00_axi_aclk;
+reg                                   m00_axi_aresetn;
+wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_awid;
+wire [C_M00_AXI_ADDR_WIDTH-1 : 0]     m00_axi_awaddr;
+wire [7:0]                            m00_axi_awlen;
+wire [2:0]                            m00_axi_awsize;
+wire [1:0]                            m00_axi_awburst;
+wire                                  m00_axi_awlock;
+wire [3:0]                            m00_axi_awcache;
+wire [2:0]                            m00_axi_awprot;
+wire [3:0]                            m00_axi_awqos;
+wire [C_M00_AXI_AWUSER_WIDTH-1 : 0]   m00_axi_awuser;
+wire                                  m00_axi_awvalid;
+wire                                  m00_axi_awready;
+wire [C_M00_AXI_DATA_WIDTH-1 : 0]     m00_axi_wdata;
+wire [C_M00_AXI_DATA_WIDTH/8-1 : 0]   m00_axi_wstrb;
+wire                                  m00_axi_wlast;
+wire [C_M00_AXI_WUSER_WIDTH-1 : 0]    m00_axi_wuser;
+wire                                  m00_axi_wvalid;
+wire                                  m00_axi_wready;
+wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_bid;
+wire [1:0]                            m00_axi_bresp;
+wire [C_M00_AXI_BUSER_WIDTH-1 : 0]    m00_axi_buser;
+wire                                  m00_axi_bvalid;
+wire                                  m00_axi_bready;
+wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_arid;
+wire [C_M00_AXI_ADDR_WIDTH-1 : 0]     m00_axi_araddr;
+wire [7:0]                            m00_axi_arlen;
+wire [2:0]                            m00_axi_arsize;
+wire [1:0]                            m00_axi_arburst;
+wire                                  m00_axi_arlock;
+wire [3:0]                            m00_axi_arcache;
+wire [2:0]                            m00_axi_arprot;
+wire [3:0]                            m00_axi_arqos;
+wire [C_M00_AXI_ARUSER_WIDTH-1 : 0]   m00_axi_aruser;
+wire                                  m00_axi_arvalid;
+wire                                  m00_axi_arready;
+wire [C_M00_AXI_ID_WIDTH-1 : 0]       m00_axi_rid;
+wire [C_M00_AXI_DATA_WIDTH-1 : 0]     m00_axi_rdata;
+wire [1:0]                            m00_axi_rresp;
+wire                                  m00_axi_rlast;
+wire [C_M00_AXI_RUSER_WIDTH-1 : 0]    m00_axi_ruser;
+wire                                  m00_axi_rvalid;
+wire                                  m00_axi_rready;
 
-reg                                   ddr_fifo_rd_flag;
+reg   ddr_fifo_rd_flag;
 
-reg  ddr_clk         ;
-reg  ddr_rst_n       ;
-reg  gmii_clk        ;
-reg  gmii_rst_n      ;
-reg  axis_aclk       ;
-reg  axis_rstn       ;
-reg  sgmii_clk_en    ;
-reg  rs232_clk_asyc  ;
-reg  rs232_asyc_rst_n;
-wire rs232_rst_n_syc ;
+reg   ddr_clk;
+reg   ddr_rst_n;
+reg   gmii_clk;
+reg   gmii_rst_n;
+reg   axis_aclk;
+reg   axis_rstn;
+reg   sgmii_clk_en;
+reg   rs232_clk_asyc;
+reg   rs232_asyc_rst_n;
+wire  rs232_rst_n_syc;
 wire[15:0] status_vector;
 
-reg        tx_en                 ;
-reg  [15:0] tx_cnt                ;
-wire       rs232_fream_leng_empty;
-wire [10:0] rs232_fream_leng      ;
-wire       rs232_leng_rd_en      ;
-wire       rs232_data_rd_en      ;
-wire [7:0]  rs232_data_in         ;
+reg         tx_en;
+reg  [15:0] tx_cnt;
+wire        rs232_fream_leng_empty;
+wire [10:0] rs232_fream_leng;
+wire        rs232_leng_rd_en;
+wire        rs232_data_rd_en;
+wire [7:0]  rs232_data_in;
 
     /*
     -------------------------------------------------------//
     sync  eth rx -> uart rx  signal
     -------------------------------------------------------//
     */
-reg [7:0]rx_gmii_rxd ;
-reg  rx_gmii_rx_dv;
-wire rx_gmii_rx_er;
-wire uart_tx_syc  ;
+reg  [7:0] rx_gmii_rxd;
+reg        rx_gmii_rx_dv;
+wire       rx_gmii_rx_er;
+wire       uart_tx_syc;
 
     /*
     --------------------------------//
     sync  uart rx->eth tx signal
     -------------------------------------------------------//
     */
-wire [7:0]  gmii_txd   ;
-wire       gmii_txd_dv;
-wire       gmii_txd_er;
-wire       tx_bit_out ;
-reg  [31:0] uart_mode  ;
+wire [7:0]  gmii_txd;
+wire        gmii_txd_dv;
+wire        gmii_txd_er;
+wire        tx_bit_out;
+reg  [31:0] uart_mode;
 
-wire rs232_clk_syc  ;
-wire rs232_clk_phase;
+wire  rs232_clk_syc;
+wire  rs232_clk_phase;
     /*
     -----------------------assign status_vector = 16'b0000_1000_1000_0011;
     add by huanghao
     */
-reg  [7:0] s_axis_tdata      ;
-reg       s_axis_tdata_valid;
-reg       s_axis_tdata_last ;
-wire      s_axis_tdata_ready;
-wire [7:0] m_axis_tdata      ;
-wire      m_axis_tdata_valid;
-wire      m_axis_tdata_last ;
-reg       m_axis_tdata_ready;
-wire      s_mac_en          ;
-wire      d_mac_en          ;
-wire      s_mac             ;
-wire      d_mac             ;
+reg  [7:0] s_axis_tdata;
+reg        s_axis_tdata_valid;
+reg        s_axis_tdata_last;
+wire       s_axis_tdata_ready;
+wire [7:0] m_axis_tdata;
+wire       m_axis_tdata_valid;
+wire       m_axis_tdata_last;
+reg        m_axis_tdata_ready;
+wire       s_mac_en;
+wire       d_mac_en;
+wire       s_mac;
+wire       d_mac;
 assign rx_gmii_rx_er = 0;
 always # 61  ddr_clk <= ~ddr_clk;     //8..192
 always # 4   gmii_clk <= ~gmii_clk;  //125M

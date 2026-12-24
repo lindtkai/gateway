@@ -32,29 +32,29 @@ v1.1  2026-12-24 23:55  lindt  按全小写命名要求调整文件名与模块名（PRB-013），功
 ==============================================================================
 */
 module eth_tx_ifs(
-    input  wire         gmii_clk          ,
-    input  wire         gmii_rst_n        ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
     //-----------------------------------------------------------------------------------
     input  wire         eth_tx_count_clr_i,
-    output reg   [31:0] eth_tx_count_o    ,
+    output reg   [31:0] eth_tx_count_o,
     /*
     -----------------------------------------------------------------------------------
     eth_gen model signals
     -----------------------------------------------------------------------------------
     */
-	input  wire  [7:0]  eth_data_i        ,
-	input  wire  [10:0] eth_info_i        ,
-	input  wire         wr_en_i           ,
-	input  wire         tx_start          ,
-	output wire         eth_tx_fifo_empty ,
-	output reg          udp_chksum_rd_o   ,
-	input  wire  [15:0] udp_chksum_i      ,
+	input  wire  [7:0]  eth_data_i,
+	input  wire  [10:0] eth_info_i,
+	input  wire         wr_en_i,
+	input  wire         tx_start,
+	output wire         eth_tx_fifo_empty,
+	output reg          udp_chksum_rd_o,
+	input  wire  [15:0] udp_chksum_i,
     /*
     -----------------------------------------------------------------------------------
     mtsn
     -----------------------------------------------------------------------------------
     */
-    output reg   [7:0]  gmii_txd_o        ,
+    output reg   [7:0]  gmii_txd_o,
     output reg          gmii_txd_dv_o
 
 );
@@ -68,29 +68,29 @@ localparam [3:0] ETHTX_IDLE           = 4'd0;  // 空闲，等待发送启动
 localparam [3:0] ETHTX_TRANS          = 4'd1;  // 逐字节发送 GMII 数据
 localparam [3:0] ETHTX_END            = 4'd2;  // 帧尾处理，释放发送占用
 
-wire ethrx_condition_idle2trans;
-wire ethrx_condition_trans2end ;
-wire ethrx_condition_end2idle  ;
+wire  ethrx_condition_idle2trans;
+wire  ethrx_condition_trans2end;
+wire  ethrx_condition_end2idle;
 
-reg  [3:0]  ethtx_cur_state     ;
-reg  [3:0]  ethtx_nxt_state     ;
+reg  [3:0]  ethtx_cur_state;
+reg  [3:0]  ethtx_nxt_state;
 reg  [1:0]  ethtx_cur_state_dly1;
-reg  [15:0] eth_tx_cnt          ;
-reg  [15:0] rs232_leng_reg      ;
-reg  [7:0]  ethtx_end_cnt       ;
-reg        gmii_crc_en         ;
-reg        reset_crc           ;
-reg        gmii_txd_dv         ;
-reg  [7:0]  gmii_txd            ;
-reg  [63:0] m_axis_tdata_reg    ;
-reg  [2:0]  gmii2stream_cnt     ;
-reg  [2:0]  stream_data_cnt     ;
-reg  [47:0] d_mac_reg           ;
-reg  [47:0] s_mac_reg           ;
-wire       data_fifo_rd_en     ;
-wire [31:0] gmii_crc            ;
-wire [15:0] CRC_CHKSUM_INDEX    ;
-wire [7:0]  tx_data_out         ;
+reg  [15:0] eth_tx_cnt;
+reg  [15:0] rs232_leng_reg;
+reg  [7:0]  ethtx_end_cnt;
+reg         gmii_crc_en;
+reg         reset_crc;
+reg         gmii_txd_dv;
+reg  [7:0]  gmii_txd;
+reg  [63:0] m_axis_tdata_reg;
+reg  [2:0]  gmii2stream_cnt;
+reg  [2:0]  stream_data_cnt;
+reg  [47:0] d_mac_reg;
+reg  [47:0] s_mac_reg;
+wire        data_fifo_rd_en;
+wire [31:0] gmii_crc;
+wire [15:0] CRC_CHKSUM_INDEX;
+wire [7:0]  tx_data_out;
 
 assign CRC_CHKSUM_INDEX  = (rs232_leng_reg>18) ? 8 + 42 + rs232_leng_reg : 8 + 60;
 

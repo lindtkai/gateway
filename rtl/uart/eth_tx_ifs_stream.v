@@ -32,37 +32,37 @@ eth_tx_count_o 递增条件由恒假 END && IDLE 修正为 END；状态机按 §11 三段式与 def
 ==============================================================================
 */
 module eth_tx_ifs_stream(
-    input  wire         gmii_clk          ,
-    input  wire         gmii_rst_n        ,
+    input  wire         gmii_clk,
+    input  wire         gmii_rst_n,
     //-----------------------------------------------------------------------------------
     input  wire         eth_tx_count_clr_i,
-    output reg   [31:0] eth_tx_count_o    ,
+    output reg   [31:0] eth_tx_count_o,
     /*
     -----------------------------------------------------------------------------------
     eth_gen model signals
     -----------------------------------------------------------------------------------
     */
-	input  wire  [7:0]  eth_data_i        ,
-	input  wire  [10:0] eth_info_i        ,
-	input  wire         wr_en_i           ,
-	input  wire         tx_start          ,
-	output wire         eth_tx_fifo_empty ,
-	output reg          udp_chksum_rd_o   ,
-	input  wire  [15:0] udp_chksum_i      ,
+	input  wire  [7:0]  eth_data_i,
+	input  wire  [10:0] eth_info_i,
+	input  wire         wr_en_i,
+	input  wire         tx_start,
+	output wire         eth_tx_fifo_empty,
+	output reg          udp_chksum_rd_o,
+	input  wire  [15:0] udp_chksum_i,
     /*
     -----------------------------------------------------------------------------------
     mtsn
     -----------------------------------------------------------------------------------
     MAC port
     */
-    output wire         s_mac_en          ,
-    output wire         d_mac_en          ,
-    output wire  [47:0] s_mac             ,
-    output wire  [47:0] d_mac             ,
+    output wire         s_mac_en,
+    output wire         d_mac_en,
+    output wire  [47:0] s_mac,
+    output wire  [47:0] d_mac,
     //axis port
-    output wire  [7:0]  m_axis_tdata_o    ,
+    output wire  [7:0]  m_axis_tdata_o,
     output reg          m_axis_tdata_valid,
-    output wire         m_axis_tdata_last ,
+    output wire         m_axis_tdata_last,
     input  wire         m_axis_tdata_ready
 );
 
@@ -76,33 +76,33 @@ localparam [3:0] ETHTX_TRANS          = 4'd1;  // 逐字节发送 GMII 数据
 localparam [3:0] ETHTX_END            = 4'd2;  // 帧尾处理，释放发送占用
 localparam [3:0] ETHTX_INTERVAL       = 4'd3;  // 帧间隔 IFG 等待（仅流模式）
 
-wire       ethrx_condition_idle2trans;
-wire       ethrx_condition_trans2end ;
-wire       ethrx_condition_end2idle  ;
-wire       fifo_ethtx_ready_empty    ;
-wire       fifo_ethtx_ready_rden     ;
-wire [8:0]  m_axis_tdata_fifo         ;
-reg  [3:0]  ethtx_cur_state           ;
-reg  [3:0]  ethtx_nxt_state           ;
-reg  [1:0]  ethtx_cur_state_dly1      ;
-reg  [15:0] eth_tx_cnt                ;
-reg  [15:0] rs232_leng_reg            ;
-reg  [7:0]  ethtx_end_cnt             ;
-reg        gmii_crc_en               ;
-reg        reset_crc                 ;
-reg  [8:0]  m_axis_tdata_reg          ;
-reg  [8:0]  m_axis_tdata              ;
-reg        m_axis_tdata_valid_reg    ;
-reg        m_axis_tdata_valid_o      ;
-reg  [47:0] d_mac_reg                 ;
-reg  [47:0] s_mac_reg                 ;
-wire       data_fifo_rd_en           ;
-wire [31:0] gmii_crc                  ;
-wire [15:0] CRC_CHKSUM_INDEX          ;
-wire [7:0]  tx_data_out               ;
-reg        d_mac_en_reg              ;
-reg        s_mac_en_reg              ;
-reg        m_axis_tdata_ready_reg    ;
+wire        ethrx_condition_idle2trans;
+wire        ethrx_condition_trans2end;
+wire        ethrx_condition_end2idle;
+wire        fifo_ethtx_ready_empty;
+wire        fifo_ethtx_ready_rden;
+wire [8:0]  m_axis_tdata_fifo;
+reg  [3:0]  ethtx_cur_state;
+reg  [3:0]  ethtx_nxt_state;
+reg  [1:0]  ethtx_cur_state_dly1;
+reg  [15:0] eth_tx_cnt;
+reg  [15:0] rs232_leng_reg;
+reg  [7:0]  ethtx_end_cnt;
+reg         gmii_crc_en;
+reg         reset_crc;
+reg  [8:0]  m_axis_tdata_reg;
+reg  [8:0]  m_axis_tdata;
+reg         m_axis_tdata_valid_reg;
+reg         m_axis_tdata_valid_o;
+reg  [47:0] d_mac_reg;
+reg  [47:0] s_mac_reg;
+wire        data_fifo_rd_en;
+wire [31:0] gmii_crc;
+wire [15:0] CRC_CHKSUM_INDEX;
+wire [7:0]  tx_data_out;
+reg         d_mac_en_reg;
+reg         s_mac_en_reg;
+reg         m_axis_tdata_ready_reg;
 assign d_mac_en         = d_mac_en_reg;
 assign s_mac_en         = s_mac_en_reg;
 assign d_mac            = d_mac_en ? d_mac_reg : 48'd0;

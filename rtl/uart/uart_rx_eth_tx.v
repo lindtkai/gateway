@@ -36,39 +36,39 @@ module uart_rx_eth_tx#(
         parameter integer C_PIF_TYPE_GMII_AXIS  = 0
 )
 (
-    input  wire         uart_485_422_sel  ,  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
-    input  wire         gmii_clk          ,
-    input  wire         gmii_rst          ,
-    input  wire  [31:0] dst_ip            ,
-    input  wire  [47:0] dst_mac           ,
-    input  wire  [31:0] src_ip            ,
-    input  wire  [47:0] src_mac           ,
-    input  wire  [15:0] udp_src_port_i    ,
-    input  wire  [15:0] udp_dst_port_i    ,
+    input  wire         uart_485_422_sel,  //1=RS-485 半双工  0=RS-422 全双工（DEC-45）
+    input  wire         gmii_clk,
+    input  wire         gmii_rst,
+    input  wire  [31:0] dst_ip,
+    input  wire  [47:0] dst_mac,
+    input  wire  [31:0] src_ip,
+    input  wire  [47:0] src_mac,
+    input  wire  [15:0] udp_src_port_i,
+    input  wire  [15:0] udp_dst_port_i,
     //uart_rx_interface
-    input  wire         axis_aclk         ,
-    input  wire         axis_rstn         ,
-    input  wire         rx_clk_syc        ,
-    input  wire         rx_clk_asyc       ,
-    input  wire         rs232_rst_n       ,
-    input  wire         rx_in             ,  //uart_rx
-    output wire  [7:0]  gmii_txd          ,
-    output wire         gmii_txd_dv       ,
-    output wire         gmii_txd_er       ,
-    input  wire  [2:0]  rframe_head_count ,
-    input  wire  [2:0]  rframe_end_count  ,
-    input  wire         asy_asyc_switch   ,  //接收串口同步异步选择 1：同?? 0：异??
-    input  wire  [31:0] delay_time        ,
-    input  wire  [31:0] uart_config       ,
+    input  wire         axis_aclk,
+    input  wire         axis_rstn,
+    input  wire         rx_clk_syc,
+    input  wire         rx_clk_asyc,
+    input  wire         rs232_rst_n,
+    input  wire         rx_in,              //uart_rx
+    output wire  [7:0]  gmii_txd,
+    output wire         gmii_txd_dv,
+    output wire         gmii_txd_er,
+    input  wire  [2:0]  rframe_head_count,
+    input  wire  [2:0]  rframe_end_count,
+    input  wire         asy_asyc_switch,    //接收串口同步异步选择 1：同?? 0：异??
+    input  wire  [31:0] delay_time,
+    input  wire  [31:0] uart_config,
     //MAC port
-    output wire         s_mac_en          ,
-    output wire         d_mac_en          ,
-    output wire  [47:0] s_mac             ,
-    output wire  [47:0] d_mac             ,
+    output wire         s_mac_en,
+    output wire         d_mac_en,
+    output wire  [47:0] s_mac,
+    output wire  [47:0] d_mac,
     //axis port
-        output wire  [7:0]  m_axis_tdata      ,
+        output wire  [7:0]  m_axis_tdata,
         output wire         m_axis_tdata_valid,
-        output wire         m_axis_tdata_last ,
+        output wire         m_axis_tdata_last,
         input  wire         m_axis_tdata_ready,
         output wire  [31:0] receive_byte_cnt
     );
@@ -85,25 +85,25 @@ module uart_rx_eth_tx#(
     --------------------------------------------------------------------------------------------------------//
     */
 
-    wire       rs232_fream_leng_empty_gmii;
-    wire [10:0] rs232_fream_leng_gmii      ;
-    wire       rs232_leng_rd_en_gmii      ;
-    wire       rs232_data_rd_en_gmii      ;
-    wire [7:0]  rs232_data_in_gmii         ;
+    wire        rs232_fream_leng_empty_gmii;
+    wire [10:0] rs232_fream_leng_gmii;
+    wire        rs232_leng_rd_en_gmii;
+    wire        rs232_data_rd_en_gmii;
+    wire [7:0]  rs232_data_in_gmii;
 
-    wire       rs232_fream_leng_empty_stream;
-    wire [10:0] rs232_fream_leng_stream      ;
-    wire       rs232_leng_rd_en_stream      ;
-    wire       rs232_data_rd_en_stream      ;
-    wire [7:0]  rs232_data_in_stream         ;
+    wire        rs232_fream_leng_empty_stream;
+    wire [10:0] rs232_fream_leng_stream;
+    wire        rs232_leng_rd_en_stream;
+    wire        rs232_data_rd_en_stream;
+    wire [7:0]  rs232_data_in_stream;
 
-    wire       length_fifo_rden ;
-    wire       data_fifo_rd_en  ;
-    wire       length_fifo_empty;
-    wire       data_fifo_rden   ;
-    wire [7:0]  data_fifo_data   ;
-    wire       data_fifo_empty  ;
-    wire [10:0] length_fifo_data ;
+    wire        length_fifo_rden;
+    wire        data_fifo_rd_en;
+    wire        length_fifo_empty;
+    wire        data_fifo_rden;
+    wire [7:0]  data_fifo_data;
+    wire        data_fifo_empty;
+    wire [10:0] length_fifo_data;
 
     /*
     --------------------------------------------------------------------------------------------------------//
