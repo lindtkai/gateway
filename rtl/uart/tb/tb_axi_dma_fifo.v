@@ -411,7 +411,7 @@ eth_rx_uart_tx eth_rx_uart_tx_inst(
     .rs232_clk_asyc      (rs232_clk_asyc),
     .gmii_clk            (gmii_clk),
     .rs232_rst_n_asyc (rs232_asyc_rst_n),  //rs232_syc_rst_n
-    .rs232_rst_n_syc (1'b1),  //rs232_syc_rst_n
+    .rs232_rst_n_syc (1'b1),               //rs232_syc_rst_n
     .gmii_rst_n           (gmii_rst_n),
     .gmii_rxd             (rx_gmii_rxd),
     .gmii_rx_dv           (rx_gmii_rx_dv),

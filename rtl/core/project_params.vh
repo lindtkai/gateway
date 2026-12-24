@@ -44,10 +44,10 @@ localparam integer C_DEFAULT_BAUD_DIV = 1085;
 
 // 软件配置总线基地址与窗口：绝对地址 = 0x4000_0000 + 偏移（DEC-41）。
 localparam [31:0] C_AXI_BASE_ADDR   = 32'h4000_0000;
-localparam [31:0] C_CAN_IP_WIN_BASE = 32'h4000_4000;   // 8 设备窗口起始绝对地址
-localparam [31:0] C_CAN_IP_WIN_STRIDE = 32'h0000_4000;   // 每设备 16KB
-localparam [31:0] C_UART_IP_WIN_BASE = 32'h4002_4000;   // 8 串口窗口起始绝对地址
-localparam [31:0] C_UART_IP_WIN_STRIDE = 32'h0000_1000;   // 每设备 4KB
+localparam [31:0] C_CAN_IP_WIN_BASE    = 32'h4000_4000;  // 8 设备窗口起始绝对地址
+localparam [31:0] C_CAN_IP_WIN_STRIDE  = 32'h0000_4000;  // 每设备 16KB
+localparam [31:0] C_UART_IP_WIN_BASE   = 32'h4002_4000;  // 8 串口窗口起始绝对地址
+localparam [31:0] C_UART_IP_WIN_STRIDE = 32'h0000_1000;  // 每设备 4KB
 
 // 版本号固定 0xA1010101（DEC-21），软件读本机信息偏移 0x00 获得。
 localparam [31:0] C_GATEWAY_VERSION = 32'hA101_0101;

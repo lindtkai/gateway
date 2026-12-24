@@ -17,18 +17,18 @@ v1.0  2026-12-24 18:35  lindt  创建，统一 125M 域内缓存实现
 
 module sync_fifo #(
     parameter integer C_DATA_WIDTH = 8,  // 数据位宽：8bit 内部字节流
-    parameter integer C_ADDR_WIDTH = 11   // 地址位宽：11 对应 2048 深度
+    parameter integer C_ADDR_WIDTH = 11  // 地址位宽：11 对应 2048 深度
 )(
-    input wire clk,  // 统一 125M 时钟
-    input wire rst_n,  // 低有效复位
-    input wire wr_en,  // 写使能
-    input wire [C_DATA_WIDTH - 1:0] wr_data,  // 写入数据
-    input wire rd_en,  // 读使能
+    input wire clk,                            // 统一 125M 时钟
+    input wire rst_n,                          // 低有效复位
+    input wire wr_en,                          // 写使能
+    input wire [C_DATA_WIDTH - 1:0] wr_data,   // 写入数据
+    input wire rd_en,                          // 读使能
     output wire [C_DATA_WIDTH - 1:0] rd_data,  // 读出数据
-    output wire full,  // 满标志
-    output wire empty,  // 空标志
-    output wire almost_full,  // 近满标志，预留 4 槽位
-    output wire [C_ADDR_WIDTH:0] data_count   // 当前占用深度
+    output wire full,                          // 满标志
+    output wire empty,                         // 空标志
+    output wire almost_full,                   // 近满标志，预留 4 槽位
+    output wire [C_ADDR_WIDTH:0] data_count    // 当前占用深度
 );
 
     localparam integer C_DEPTH = 1 << C_ADDR_WIDTH;   // 缓存深度

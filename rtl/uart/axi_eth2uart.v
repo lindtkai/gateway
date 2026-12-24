@@ -234,9 +234,9 @@ AXIS 参数与端口已于 PRB-023 按 DEC-42 全部删除，以太网侧仅保留 GMII 通路。
             $finish;   // 终止展开，避免生成无功能逻辑
                 end
             end else begin : GEN_ASYNC_ONLY   // A1 默认异步模式
-        assign tx_rs232_clk_syc = 1'b0;   // 异步模式不产生同步采样时钟
-        assign tx_rs232_clk_syc_phase = 1'b0;   // 异步模式不产生同步相位时钟
-        assign rs232_rst_n_syc = s_axi_aresetn;   // 同步复位线直接跟随系统复位
+        assign tx_rs232_clk_syc = 1'b0;          // 异步模式不产生同步采样时钟
+        assign tx_rs232_clk_syc_phase = 1'b0;    // 异步模式不产生同步相位时钟
+        assign rs232_rst_n_syc = s_axi_aresetn;  // 同步复位线直接跟随系统复位
             end
         endgenerate
 

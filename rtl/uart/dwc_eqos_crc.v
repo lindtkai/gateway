@@ -83,20 +83,20 @@ module dwc_eqos_crc (
                     crc
                     );
 
-    input clk_crc_i;   // 2.5/25/125 MHz Rx clock.
-    input rst_clk_crc_n;   // Sync reset.
-    input [7:0] data;   // Data for crc computation.
-    input data_valid;   // Data enable.
-    input reset_crc;   // Reset crc.
-    output crc_match;   // Indicates if there is a CRC match
-    output [31:0] crc;   // Output of CRC reg.
+    input clk_crc_i;      // 2.5/25/125 MHz Rx clock.
+    input rst_clk_crc_n;  // Sync reset.
+    input [7:0] data;     // Data for crc computation.
+    input data_valid;     // Data enable.
+    input reset_crc;      // Reset crc.
+    output crc_match;     // Indicates if there is a CRC match
+    output [31:0] crc;    // Output of CRC reg.
 
     // Parameter declaration  IS_MCRC value of  0 for normal_crc, 1 for mCRC used in pfr
 parameter  IS_MCRC = 0;
 
     // Register and wire declarations.
-    reg [31:0] crc_reg;   // Stores the partially computed CRC.
-    wire [31:0] next_crc;   // Combinatorial next CRC generation
+    reg [31:0] crc_reg;    // Stores the partially computed CRC.
+    wire [31:0] next_crc;  // Combinatorial next CRC generation
     wire  crc_match;
 
     // Register tp store the current calculated next CRC.

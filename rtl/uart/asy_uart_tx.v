@@ -97,8 +97,8 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     */
     //422/485 收发方向控制相关定义
     localparam [3:0] TX_SHIFT_FIRST = TX_BIT_START;   //移位发送的第一个状态(起始位)
-    localparam [3:0] TX_SHIFT_LAST = TX_SECOND_STOP;   //移位发送的最后一个状态(第二停止位)
-    localparam [7:0] RS485_SETUP = 8'd20;   //485 方向建立时间: DE 提前于起始位的系统时钟个数
+    localparam [3:0] TX_SHIFT_LAST = TX_SECOND_STOP;  //移位发送的最后一个状态(第二停止位)
+    localparam [7:0] RS485_SETUP = 8'd20;             //485 方向建立时间: DE 提前于起始位的系统时钟个数
 
     /*
      波特率与帧格式派生量：全部来自仅在 TX_IDLE 锁存的 uart_config_r，
@@ -106,26 +106,26 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
      clocks_per_baud=125M/baud 决定整比特中心；break_condition=16×分频
      用于 Break 检测；baud_counter 从预装值递减到 1 产生 zero_baud_counter 单拍脉冲。
     */
-    wire  tx_full;             // 2048B 发送缓存写域满标志，用于整帧丢弃判定
-    reg   tx_busy;             // 发送器占用标志，防止帧间隔等待期间被重复启动
-    wire [23:0] clocks_per_baud;  // 整比特波特率分频，预装 baud_counter 的基准
-    wire [27:0] break_condition;  // 16 倍波特率周期，用于长低电平 Break 条件判定
-    wire [1:0]  data_bits;        // 数据位编码 00=5/01=6/10=7/11=8，与接收侧约定一致
-    wire        use_parity;       // 校验使能，决定 TX_PARITY 态是否进入
-    wire        fixd_parity;      // 固定校验位使能，按 mark/space 直接输出
-    wire        parity_odd;       // 奇/偶或固定校验极性选择
-    wire        fixdp_value;      // 固定校验位的实际输出电平
-    wire        dblstop;          // 双停止位使能，决定是否进入 TX_SECOND_STOP
-    reg  [31:0] uart_config_r;    // 仅在 TX_IDLE 锁存的软件配置字，整帧参数原子生效
-    reg  [23:0] baud_counter;     // 预装式波特率倒计数，减到 1 时产生采样中心
-    reg         calc_parity;      // 逐数据位异或得到的滚动校验值
-    reg         zero_baud_counter; // 波特率中心单拍脉冲，驱动所有 TX_* 等待态推进
-    reg  [3:0]  nxt_state;        // 三段式 FSM 组合次态（阻塞赋值，default 回 TX_IDLE）
-    reg         tx_empty_r0;      // 发送 FIFO 空标志两级同步第 1 拍
-    reg         tx_empty_r1;      // 两级同步第 2 拍，避免空标志抖动误启发送
-    wire        tx_empty;         // 2048B 发送缓存空标志
-    reg  [31:0] delay_50ms;       // 帧间隔计数器（老信号名，语义为软件可配帧间隔，DEC-32）
-    reg  [31:0] send_byte_cnt_r;  // 32 位回绕发送字节计数，按写入缓存的有效字节累加（DEC-20）
+    wire  tx_full;                  // 2048B 发送缓存写域满标志，用于整帧丢弃判定
+    reg   tx_busy;                  // 发送器占用标志，防止帧间隔等待期间被重复启动
+    wire [23:0] clocks_per_baud;    // 整比特波特率分频，预装 baud_counter 的基准
+    wire [27:0] break_condition;    // 16 倍波特率周期，用于长低电平 Break 条件判定
+    wire [1:0]  data_bits;          // 数据位编码 00=5/01=6/10=7/11=8，与接收侧约定一致
+    wire        use_parity;         // 校验使能，决定 TX_PARITY 态是否进入
+    wire        fixd_parity;        // 固定校验位使能，按 mark/space 直接输出
+    wire        parity_odd;         // 奇/偶或固定校验极性选择
+    wire        fixdp_value;        // 固定校验位的实际输出电平
+    wire        dblstop;            // 双停止位使能，决定是否进入 TX_SECOND_STOP
+    reg  [31:0] uart_config_r;      // 仅在 TX_IDLE 锁存的软件配置字，整帧参数原子生效
+    reg  [23:0] baud_counter;       // 预装式波特率倒计数，减到 1 时产生采样中心
+    reg         calc_parity;        // 逐数据位异或得到的滚动校验值
+    reg         zero_baud_counter;  // 波特率中心单拍脉冲，驱动所有 TX_* 等待态推进
+    reg  [3:0]  nxt_state;          // 三段式 FSM 组合次态（阻塞赋值，default 回 TX_IDLE）
+    reg         tx_empty_r0;        // 发送 FIFO 空标志两级同步第 1 拍
+    reg         tx_empty_r1;        // 两级同步第 2 拍，避免空标志抖动误启发送
+    wire        tx_empty;           // 2048B 发送缓存空标志
+    reg  [31:0] delay_50ms;         // 帧间隔计数器（老信号名，语义为软件可配帧间隔，DEC-32）
+    reg  [31:0] send_byte_cnt_r;    // 32 位回绕发送字节计数，按写入缓存的有效字节累加（DEC-20）
 
     /*
      发送状态与数据通路：cur_state 只在控制通路复位，数据通路寄存器独立清零，
@@ -150,11 +150,11 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
      rs485_setup_cnt 计 DE 建立时间，rs485_hold_cnt 计停止位后的总线保持时间；
      三者只在 uart_485_422_sel=1 时生效，422 模式下全部清零。
     */
-    reg rs485_tx_hold;   //485 半双工发送窗口: 1=驱动总线  0=释放总线
-    reg [23:0] rs485_hold_cnt;   //最后一个停止位结束后的总线保持计数
-    reg [7:0] rs485_setup_cnt;   //起始位之前的方向建立计数
-    wire tx_shifting;   //正在移位发送(起始位..停止位)
-    wire rs485_dir_ready;   //485 方向已建立, 允许启动发送
+    reg rs485_tx_hold;          //485 半双工发送窗口: 1=驱动总线  0=释放总线
+    reg [23:0] rs485_hold_cnt;  //最后一个停止位结束后的总线保持计数
+    reg [7:0] rs485_setup_cnt;  //起始位之前的方向建立计数
+    wire tx_shifting;           //正在移位发送(起始位..停止位)
+    wire rs485_dir_ready;       //485 方向已建立, 允许启动发送
 
     /*
      配置字解包：全部从锁存后的 uart_config_r 取得，而非直接读端口；
@@ -196,18 +196,18 @@ RS-422 固定全双工（uart_tx_enable=1、uart_rx_enable=1），已移除 uart_422_dir（DE
     */
     sync_fifo #(  // 8bit x 2048 发送缓存
         .C_DATA_WIDTH (8),  // 串口字节流宽度
-        .C_ADDR_WIDTH (11)   // 11 位地址对应 2048B 深度
+        .C_ADDR_WIDTH (11)  // 11 位地址对应 2048B 深度
     ) tx_fifo_inst (
-        .clk (sys_clk),  // 统一 125M 时钟
-        .rst_n (sys_rst_n),  // 低有效复位
-        .wr_en (tx_wren),  // 上层写入使能
-        .wr_data (tx_wrda),  // 写入字节
-        .rd_en (tx_rden),  // 发送状态机读取使能
+        .clk (sys_clk),       // 统一 125M 时钟
+        .rst_n (sys_rst_n),   // 低有效复位
+        .wr_en (tx_wren),     // 上层写入使能
+        .wr_data (tx_wrda),   // 写入字节
+        .rd_en (tx_rden),     // 发送状态机读取使能
         .rd_data (tx_rdata),  // 读出字节
-        .full (tx_full),  // 满标志用于整帧丢弃判定
-        .empty (tx_empty),  // 空标志用于启动发送判定
-        .almost_full (),  // 近满标志留空
-        .data_count ()   // 占用深度留空
+        .full (tx_full),      // 满标志用于整帧丢弃判定
+        .empty (tx_empty),    // 空标志用于启动发送判定
+        .almost_full (),      // 近满标志留空
+        .data_count ()        // 占用深度留空
     );
 
     /*
@@ -680,6 +680,6 @@ always @(posedge sys_clk or negedge sys_rst_n) begin
 -----------------------------------------------------------------------------
 */
 assign uart_tx_enable = uart_485_422_sel ? rs485_tx_hold : 1'b1;   // 422 全双工恒使能发送器
-assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : 1'b1;   // 422 全双工恒使能接收器
+assign uart_rx_enable = uart_485_422_sel ? !rs485_tx_hold : 1'b1;  // 422 全双工恒使能接收器
 
 endmodule

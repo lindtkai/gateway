@@ -113,8 +113,8 @@ parameter  DATA_FIFO_DATA_WIDTH = 8;
 parameter  INFO_FIFO_DATA_WIDTH = 8;
 
 localparam [3:0] ETHTX_IDLE = 4'd0;   // 空闲，等待发送启动
-localparam [3:0] ETHTX_TRANS = 4'd1;   // 逐字节发送 GMII 数据
-localparam [3:0] ETHTX_END = 4'd2;   // 帧尾处理，释放发送占用
+localparam [3:0] ETHTX_TRANS = 4'd1;  // 逐字节发送 GMII 数据
+localparam [3:0] ETHTX_END = 4'd2;    // 帧尾处理，释放发送占用
 
 wire  ethrx_condition_idle2trans;
 wire  ethrx_condition_trans2end;
@@ -364,10 +364,10 @@ always @(posedge gmii_clk)begin
     */
 dwc_eqos_crc crc_gen_1g_inst
 (
-    .clk_crc_i (gmii_clk),  //: in  标准逻辑;       --! Rising edge active clock
+    .clk_crc_i (gmii_clk),        //: in  标准逻辑;       --! Rising edge active clock
     .rst_clk_crc_n (gmii_rst_n),  //: in  标准逻辑;
-    .data (gmii_txd),  //: in  std_logic_vector(7 downto 0);  --! Input data
-    .data_valid (gmii_crc_en),  //: in  标准逻辑;       --! Input data valid
+    .data (gmii_txd),             //: in  std_logic_vector(7 downto 0);  --! Input data
+    .data_valid (gmii_crc_en),    //: in  标准逻辑;       --! Input data valid
     .reset_crc (reset_crc),
     .crc (gmii_crc)   //: out std_logic_vector(31 downto 0)                                                         --! Calculated CRC
 );

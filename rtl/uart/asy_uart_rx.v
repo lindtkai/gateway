@@ -99,28 +99,28 @@ module asy_uart_rx (
     时钟与复位：sys_clk 为 125M 统一域，驱动采样状态机与两路 FIFO 写侧；
     rx_fifo_clk 为上层读取时钟，与 sys_clk 异步，FIFO 写满/读空分别落在各自域
     */
-    input wire sys_clk,  // 串口接收工作时钟，125M 统一域
+    input wire sys_clk,      // 串口接收工作时钟，125M 统一域
     input wire rx_fifo_clk,  // 上层读取时钟，与 sys_clk 异步，FIFO 完成 CDC
-    input wire sys_rst_n,  // 低有效复位，同时将双口 FIFO 清零
+    input wire sys_rst_n,    // 低有效复位，同时将双口 FIFO 清零
 
     /*
     上层配置与物理输入：uart_config 在 RX_IDLE 锁存，uart_mode / rx_delay_time 仅保留
     老接口兼容（断帧已改为 3.5 字符自适应，DEC-32），uart_rx 为外部异步串行电平
     */
-    input wire uart_485_422_sel,  // 保留上层接口兼容；422 固定全双工，RX 侧不参与方向控制（DEC-45）
-    input wire [31:0] uart_config,  // 波特率/数据位/校验/停止位配置字，仅在 RX_IDLE 锁存避免中途变参
-    input wire [31:0] uart_mode,  // 保留上层模式字兼容，本核心只处理异步字节流
-    input wire uart_rx,  // 物理层串行输入，低电平为起始位
-    input wire rx_data_rden,  // 上层读字节 FIFO 使能
-    input wire rx_length_rden,  // 上层读帧长 FIFO 使能
+    input wire uart_485_422_sel,      // 保留上层接口兼容；422 固定全双工，RX 侧不参与方向控制（DEC-45）
+    input wire [31:0] uart_config,    // 波特率/数据位/校验/停止位配置字，仅在 RX_IDLE 锁存避免中途变参
+    input wire [31:0] uart_mode,      // 保留上层模式字兼容，本核心只处理异步字节流
+    input wire uart_rx,               // 物理层串行输入，低电平为起始位
+    input wire rx_data_rden,          // 上层读字节 FIFO 使能
+    input wire rx_length_rden,        // 上层读帧长 FIFO 使能
     input wire [31:0] rx_delay_time,  // 保留上层接口兼容；断帧已改为 3.5 字符自适应，本端口不参与判定
 
     // 输出：两路 FIFO 的读数据与空标志均在 rx_fifo_clk 域，receive_byte_cnt 在 sys_clk 域
-    output wire [7:0] rx_data_rdata,  // 字节 FIFO 读出数据（rx_fifo_clk 域）
-    output wire rx_data_empty,  // 字节 FIFO 空标志（rx_fifo_clk 域）
+    output wire [7:0] rx_data_rdata,    // 字节 FIFO 读出数据（rx_fifo_clk 域）
+    output wire rx_data_empty,          // 字节 FIFO 空标志（rx_fifo_clk 域）
     output wire [10:0] rx_length_data,  // 帧长 FIFO 读出值，11 位可覆盖 1440B 上限
-    output wire rx_length_empty,  // 帧长 FIFO 空标志（rx_fifo_clk 域）
-    output reg [31:0] receive_byte_cnt   // 本通道累计接收字节数，供上层 32 位读清零计数
+    output wire rx_length_empty,        // 帧长 FIFO 空标志（rx_fifo_clk 域）
+    output reg [31:0] receive_byte_cnt  // 本通道累计接收字节数，供上层 32 位读清零计数
 );
 
     /*
@@ -141,21 +141,21 @@ module asy_uart_rx (
     */
     localparam [3:0] RX_BIT_ZERO = 4'h1;   // 采样第 1 个数据位
     //   RX_BIT_ZERO~RX_BIT_SEVEN：每拍 zero_baud_counter 推进一位，按 data_bits 跳过多余位
-    localparam [3:0] RX_BIT_ONE = 4'h2;   // 采样第 2 个数据位
-    localparam [3:0] RX_BIT_TWO = 4'h3;   // 采样第 3 个数据位
-    localparam [3:0] RX_BIT_THREE = 4'h4;   // 采样第 4 个数据位
+    localparam [3:0] RX_BIT_ONE = 4'h2;    // 采样第 2 个数据位
+    localparam [3:0] RX_BIT_TWO = 4'h3;    // 采样第 3 个数据位
+    localparam [3:0] RX_BIT_THREE = 4'h4;  // 采样第 4 个数据位
     localparam [3:0] RX_BIT_FOUR = 4'h5;   // 采样第 5 个数据位
     localparam [3:0] RX_BIT_FIVE = 4'h6;   // 采样第 6 个数据位
-    localparam [3:0] RX_BIT_SIX = 4'h7;   // 采样第 7 个数据位
-    localparam [3:0] RX_BIT_SEVEN = 4'h8;   // 采样第 8 个数据位（5~6 数据位时提前跳转）
-    localparam [3:0] RX_PARITY = 4'h9;   // 校验位采样并比对
+    localparam [3:0] RX_BIT_SIX = 4'h7;    // 采样第 7 个数据位
+    localparam [3:0] RX_BIT_SEVEN = 4'h8;  // 采样第 8 个数据位（5~6 数据位时提前跳转）
+    localparam [3:0] RX_PARITY = 4'h9;     // 校验位采样并比对
     //   RX_PARITY：仅 use_parity=1 时进入，在整比特中心比对校验位并置 parity_err 脉冲
     localparam [3:0] RX_STOP = 4'ha;   // 第 1 停止位采样，检测帧错
     //   RX_STOP / RX_SECOND_STOP：停止位为低即判帧错并放弃本字节，为高才允许写 FIFO
-    localparam [3:0] RX_SECOND_STOP = 4'hb;   // 第 2 停止位采样（dblstop 使能时）
-    localparam [3:0] RX_WR_FIFO = 4'hc;   // 字符完整，写入字节 FIFO 并递增帧长
+    localparam [3:0] RX_SECOND_STOP = 4'hb;  // 第 2 停止位采样（dblstop 使能时）
+    localparam [3:0] RX_WR_FIFO = 4'hc;      // 字符完整，写入字节 FIFO 并递增帧长
     //   RX_WR_FIFO：瞬时态，仅停留一拍，发出 rx_wren 单拍脉冲后无条件回 RX_IDLE
-    localparam [3:0] RX_BREAK = 4'hd;   // 保留老编码，未使用；default 回安全态
+    localparam [3:0] RX_BREAK = 4'hd;  // 保留老编码，未使用；default 回安全态
     localparam [3:0] RX_IDLE = 4'he;   // 空闲态，等待起始位或 3.5 字符断帧
     //   RX_IDLE：既等待新字符起始下降沿，也检测字符间隔超时；锁存配置字只在此态进行
     localparam [3:0] RX_FINISH = 4'hf;   // 帧结束，提交帧长 FIFO
@@ -320,23 +320,23 @@ module asy_uart_rx (
     */
     async_fifo #(  // 8bit x 2048 双时钟接收缓存
         .C_DATA_WIDTH (8),  // 串口字节流宽度
-        .C_ADDR_WIDTH (11)   // 11 位地址对应 2048B 深度
+        .C_ADDR_WIDTH (11)  // 11 位地址对应 2048B 深度
     ) rx_data_fifo_inst (
-        .wr_clk (sys_clk),  // 写入侧使用串口工作时钟
-        .wr_rst_n (sys_rst_n),  // 写域低有效复位
-        .rd_clk (rx_fifo_clk),  // 读出侧使用上层读取时钟
-        .rd_rst_n (sys_rst_n),  // 读域低有效复位
-        .wr_en (rx_fifo_wren),  // 整帧丢包门控后的写入使能
-        .wr_data (rx_wrda),  // 写入字节
-        .rd_en (rx_data_rden),  // 上层读使能
-        .rd_data (rx_data_rdata),  // 读出字节
+        .wr_clk (sys_clk),          // 写入侧使用串口工作时钟
+        .wr_rst_n (sys_rst_n),      // 写域低有效复位
+        .rd_clk (rx_fifo_clk),      // 读出侧使用上层读取时钟
+        .rd_rst_n (sys_rst_n),      // 读域低有效复位
+        .wr_en (rx_fifo_wren),      // 整帧丢包门控后的写入使能
+        .wr_data (rx_wrda),         // 写入字节
+        .rd_en (rx_data_rden),      // 上层读使能
+        .rd_data (rx_data_rdata),   // 读出字节
         .full (rx_data_fifo_full),  // 接出满标志供溢出统计与整帧丢包检测
-        .empty (rx_data_empty),  // 读域空标志
+        .empty (rx_data_empty),     // 读域空标志
         /*
         未接出 almost_full / wr_data_count / rd_data_count：A1 采用整帧丢包策略，
         不需要基于水位的背压，省去跨域计数的比较与同步逻辑（DEC-14）
         */
-        .almost_full (),  // A1 采用整帧丢包，不使用近满背压
+        .almost_full (),    // A1 采用整帧丢包，不使用近满背压
         .wr_data_count (),  // 占用深度留空
         .rd_data_count ()   // 占用深度留空
     );
@@ -349,25 +349,25 @@ module asy_uart_rx (
     */
     async_fifo #(  // 11bit x 64 帧长缓存
         .C_DATA_WIDTH (11),  // 帧长最大 1440B，11 位足够表示
-        .C_ADDR_WIDTH (6)   // 64 帧深度，与老源码保持一致
+        .C_ADDR_WIDTH (6)    // 64 帧深度，与老源码保持一致
     ) rx_length_fifo_inst (
-        .wr_clk (sys_clk),  // 写入侧使用串口工作时钟
-        .wr_rst_n (sys_rst_n),  // 写域低有效复位
-        .rd_clk (rx_fifo_clk),  // 读出侧使用上层读取时钟
-        .rd_rst_n (sys_rst_n),  // 读域低有效复位
-        .wr_data (rx_len_wrda),  // 当前帧字节数
-        .wr_en (rx_finish),  // 3.5 字符断帧后置位写帧长
-        .rd_en (rx_length_rden),  // 上层读帧长使能
+        .wr_clk (sys_clk),          // 写入侧使用串口工作时钟
+        .wr_rst_n (sys_rst_n),      // 写域低有效复位
+        .rd_clk (rx_fifo_clk),      // 读出侧使用上层读取时钟
+        .rd_rst_n (sys_rst_n),      // 读域低有效复位
+        .wr_data (rx_len_wrda),     // 当前帧字节数
+        .wr_en (rx_finish),         // 3.5 字符断帧后置位写帧长
+        .rd_en (rx_length_rden),    // 上层读帧长使能
         .rd_data (rx_length_data),  // 读出帧长
         /*
         帧长 FIFO 丢弃场景极少（64 帧深度），不接满/近满/占用深度以节省逻辑；
         写侧丢帧由字节 FIFO 的 rx_frame_oversize 统一拦截
         */
-        .full (),  // 满标志留空
+        .full (),                  // 满标志留空
         .empty (rx_length_empty),  // 读域空标志
-        .almost_full (),  // 近满标志留空
-        .wr_data_count (),  // 占用深度留空
-        .rd_data_count ()   // 占用深度留空
+        .almost_full (),           // 近满标志留空
+        .wr_data_count (),         // 占用深度留空
+        .rd_data_count ()          // 占用深度留空
     );
 
     /*

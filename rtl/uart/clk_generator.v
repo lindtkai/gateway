@@ -120,12 +120,12 @@ module clk_generator(
     */
         BUFG BUFG_inst1 (
         .O (clk_syc),  // 1-bit output: Clock output
-        .I (clk_syc1)   // 1-bit input: Clock input
+        .I (clk_syc1)  // 1-bit input: Clock input
     );
 
     BUFG BUFG_inst2 (
         .O (clk_syc_phase),  // 1-bit output: Clock output
-        .I (clk_syc_phase1)   // 1-bit input: Clock input
+        .I (clk_syc_phase1)  // 1-bit input: Clock input
     );
 
     /*
