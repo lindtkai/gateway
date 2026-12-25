@@ -5,12 +5,12 @@
 | 目录 | 用途 |
 | --- | --- |
 | `doc/` | 文档中心，**按类别分文件夹**：`00-engineering/` 工程组（规范 + 过程记录）、`10-requirements/` 需求手册、`15-protocols/` 报文手册、`20-design/` 技术手册与**最终设计方案 A1**、`30-registers/` 寄存器手册、`40-proposals/` 方案、`90-archive/` 归档（旧架构已废止文档） |
-| `rtl/` | 可综合设计源码：`top/` 顶层封装、`core/` 核心逻辑、`common/` 公共单元、`ip/` IP 核与 `.xci`、`lib/` 第三方可综合源码与参考模型；`uart/` 子系统（`src/` 13 个规范化移植源码、`ip/` UART 专用 IP、`tb/` 子系统 testbench） |
+| `rtl/` | 可综合设计源码：`top/` 顶层封装、`core/` 核心逻辑、`common/` 公共单元、`ip/` IP 核与 `.xci`、`lib/` 第三方可综合源码与参考模型；`uart/` 子系统（`src/` 按 A1 流程图分段的串口主链 6 模块 + 底层核心 `asy_uart_rx.v`/`asy_uart_tx.v`/`axi_eth2uart_reg.v`、`ip/` UART 专用 IP、`tb/` 子系统 testbench） |
 | `sim/` | 仿真环境：`tb/` Testbench、`models/` 行为模型与厂商仿真库 |
 | `prj/` | 工程与流程：`vivado/`（及其他工具）工程文件、`constraints/` 约束、`script/` 构建与门禁脚本 |
 | `out/` | **所有产物**，整棵不入库：`build/` 中间产物、`release/` 交付物、`log/` 日志、`wave/` 波形 |
 
-> **唯一设计基准：`doc/20-design/网关设计方案_a1_26121801.md`**（由 `网关设计方案_a1_26121801.docx` 转换，含 Mermaid 流程图与表格、原图 `doc/20-design/images/`）。所有需求、报文、技术、寄存器文档与代码均须与 A1 及其文末 DEC-01~DEC-45 确认口径一致；寄存器地址以用户拟定表、基地址 `0x4000_0000` 及 CAN 源码 8 设备展开（《寄存器手册》v5.0，DEC-40/41）为准；CAN 侧按工程规范重写，串口侧在老代码基础上逐份规范化移植入 `rtl/uart/src/`（`C:/Users/lindt/Desktop/uart/ip/src/defaultlib` 下原件不修改、不直接例化）并补功能、去除两 485 合一 422，不引入 AXIS（DEC-42/43、PRB-011）。
+> **唯一设计基准：`doc/20-design/网关设计方案_a1_26121801.md`**（由 `网关设计方案_a1_26121801.docx` 转换，含 Mermaid 流程图与表格、原图 `doc/20-design/images/`）。所有需求、报文、技术、寄存器文档与代码均须与 A1 及其文末 DEC-01~DEC-45 确认口径一致；寄存器地址以用户拟定表、基地址 `0x4000_0000` 及 CAN 源码 8 设备展开（《寄存器手册》v5.0，DEC-40/41）为准；CAN 侧按工程规范重写，串口侧在老代码基础上逐份规范化移植入 `rtl/uart/src/`（`C:/Users/lindt/Desktop/uart/ip/src/defaultlib` 下原件不修改、不直接例化）并补功能、去除两 485 合一 422，不引入 AXIS（DEC-42/43、PRB-011）；串口主链已按 A1 §1.1/§1.2 流程图分段落地并接入 `rtl/top/gateway_top.v`（PRB-030）。
 > 每个目录的职责边界（放什么 / 不放什么 / 是否入库 / 放错时怎么判断）见 **`doc/00-engineering/00-directory-structure.md`**。
 > 写任何 RTL / testbench 代码前必须先读 **`doc/00-engineering/fpga编写代码规范.md`**，它是强制规范，不是建议。
 > **语言：只允许 Verilog-2005（`.v` / `.vh`）。SystemVerilog（`logic`/`always_ff`/`always_comb`/`typedef`/`interface`）与 VHDL 一律禁止。**

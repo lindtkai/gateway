@@ -6,14 +6,16 @@
 功能      : 软件配置总线端口、8 路 UART IP 寄存器窗口分发、ICB 配置分发接口，
             并预留 GMII 与 CAN/UART 数据通路端口
 创建日期  : 2026-12-24 22:20
-最后修改  : 2026-12-24 22:20
+最后修改  : 2026-12-25 10:00
 语言      : Verilog-2005
-版本      : v1.0
+版本      : v1.1
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
 v1.0  2026-12-24 22:20  lindt  创建，按用户要求先完成 top 文件与串口寄存器读写，
                               CAN 部分与数据通路留待后续阶段集成
+v1.1  2026-12-25 10:00  lindt  PRB-030：按 A1 流程图接入 8 路 uart_channel，
+                              串口物理链路与内部格式总线接通，GMII 仍保持安全空闲
 =============================================================================
 */
 /*
@@ -25,11 +27,11 @@ v1.0  2026-12-24 22:20  lindt  创建，按用户要求先完成 top 文件与串口寄存器读写，
    UART IP 窗口 0x4002_4000~0x4002_BFFF 分发到 8 个老串口 IP 寄存器从接口，
    CAN FD IP 窗口 0x4000_4000~0x4002_3FFF 本阶段返回 SLVERR。
 2. 顶层职责边界：仅做端口定义、子模块例化与连线，不含计数器、状态机或 FIFO
-   等功能逻辑（目录结构说明 §rtl/top/）；未例化数据通路的 GMII/UART 输出端口
-   显式接到安全空闲电平，避免综合推断悬空或三态。
+   等功能逻辑（目录结构说明 §rtl/top/）；8 路 uart_channel 按 A1 §1.1/§1.2 流程图
+   接入，未例化以太网封装/解包的 GMII 输出仍显式接安全空闲电平。
 3. 时钟域：AXI 配置接口 s_axi_aclk 为 100M（DEC-36），reg_ctrl.v 内部的
    125M 核心域由 clk_core 提供（DEC-11/DEC-13），两域间 CDC 收敛在 reg_ctrl.v；
-   GMII 与 UART 物理端口为数据通路预留，本阶段不参与寄存器读写。
+   GMII 数据通路待以太网封装/解包实现后再接入，当前保持安全空闲。
 4. ICB 分发：reg_ctrl.v 输出的 CFG/TBL/RLY 与输入的 CNT 事件接口在顶层引出，
    供后续 18 个 A1 模块（§3.1~§3.17）接入；CAN 侧按 DEC-42 重写后再挂接。
 */
@@ -77,10 +79,25 @@ module gateway_top #(
     /*
     8 路 UART 物理引脚与方向使能：DEC-45 下 RS-422 固定全双工，RS-485 半双工自动方向。
     */
-    input  wire  [C_UART_PORT-1:0] uart_rxd,        // 8 路串口接收引脚，预留
-    output wire  [C_UART_PORT-1:0] uart_txd,        // 8 路串口发送引脚，空闲为高
-    output wire  [C_UART_PORT-1:0] uart_tx_enable,  // 8 路发送方向使能，空闲关闭
-    output wire  [C_UART_PORT-1:0] uart_rx_enable,  // 8 路接收方向使能，空闲关闭
+    /*
+    PTP 时间戳与内部格式数据通路：对接 A1 §1.1 数据填包头之后的 8 合 1、
+    §1.2 1 分 8 之后的内部格式分发，全部工作在 clk_core 125M 域（DEC-37）
+    */
+    input  wire  [63:0] ptp_ts,                              // PTP 时间戳，供 §3.15 格式转换打时标
+    input  wire         ptp_ts_valid,                        // PTP 时间戳有效
+    input  wire  [C_UART_PORT*8-1:0]  rx_internal_data,      // 1 分 8 输出内部格式数据
+    input  wire  [C_UART_PORT*3-1:0]  rx_internal_ctrl,      // 1 分 8 输出 {sof,eof,valid}
+    input  wire  [C_UART_PORT-1:0]    tx_internal_ready,     // 8 合 1 模块逐通道就绪
+    output wire  [C_UART_PORT*8-1:0]  tx_internal_data,      // 填包头后内部格式数据
+    output wire  [C_UART_PORT*3-1:0]  tx_internal_ctrl,      // 填包头后 {sof,eof,valid}
+    output wire  [C_UART_PORT-1:0]    rx_internal_ready,     // 给 1 分 8 的帧边界背压
+    output wire  [C_UART_PORT*32-1:0] uart_rx_fmt_drop_cnt,  // §3.15 整帧丢弃计数
+    output wire  [C_UART_PORT*32-1:0] uart_hdr_drop_cnt,     // 数据填包头丢弃计数
+    output wire  [C_UART_PORT*32-1:0] uart_tx_fmt_drop_cnt,  // §3.16 整帧丢弃计数
+    input  wire  [C_UART_PORT-1:0] uart_rxd,                 // 8 路串口接收引脚
+    output wire  [C_UART_PORT-1:0] uart_txd,                 // 8 路串口发送引脚，空闲为高
+    output wire  [C_UART_PORT-1:0] uart_tx_enable,           // 8 路发送方向使能，空闲关闭
+    output wire  [C_UART_PORT-1:0] uart_rx_enable,           // 8 路接收方向使能，空闲关闭
     /*
     ICB TBL/CNT 输入：由后续数据通路在 125M 域发起查表与统计事件上报。
     */
@@ -90,8 +107,6 @@ module gateway_top #(
     input  wire  [4:0]           cnt_event_target,               // 0..7=CAN 8..15=串口 16=全局
     input  wire  [3:0]           cnt_event_id,                   // 统计计数器编号 0..11
     input  wire  [31:0]          cnt_event_value,                // 帧数或字节数增量
-    input  wire  [C_UART_PORT*32-1:0] uart_ip_send_byte_cnt,     // 8 路发送字节计数输入
-    input  wire  [C_UART_PORT*32-1:0] uart_ip_receive_byte_cnt,  // 8 路接收字节计数输入
     /*
     ICB CFG/TBL/RLY 输出：125M 域集中保持的配置向量与转发表/中继表查表结果。
     */
@@ -130,6 +145,13 @@ module gateway_top #(
     output wire  [C_UART_PORT*12-1:0] uart_ip_frame_count
     );
 
+    /*
+     8 路串口链统计计数内部汇合线：由 uart_channel 驱动，送 uart_ip_reg_array
+     映射至 UART IP 窗口 0x70/0x74 寄存器，供软件按 DEC-20 读清零。
+    */
+    wire [C_UART_PORT*32-1:0] uart_ip_send_byte_cnt;     // 8 路发送字节计数
+    wire [C_UART_PORT*32-1:0] uart_ip_receive_byte_cnt;  // 8 路接收字节计数
+
     //-------------------------------------------------------------------------
     // 1. 内部解码器到从模块的连线
     //-------------------------------------------------------------------------
@@ -166,7 +188,7 @@ module gateway_top #(
     wire           dec_m1_bready;   // UART IP 从口 1 写响应就绪
     wire [14:0]    dec_m1_araddr;   // UART IP 从口 1 字节地址
     wire [2:0]     dec_m1_arprot;   // UART IP 从口 1 保护属性
-    wire           dec_m1_arvalid;  // UART IP 从口 1 读地址有效
+    wire           dec_m1_arvalid;  // 从口 1 读地址有效
     wire           dec_m1_arready;  // UART IP 从口 1 读地址就绪
     wire [31:0]    dec_m1_rdata;    // UART IP 从口 1 读数据
     wire [1:0]     dec_m1_rresp;    // UART IP 从口 1 读响应码
@@ -183,9 +205,6 @@ module gateway_top #(
     assign gmii_txd        = 8'd0; // 数据通路未例化，保持空闲
     assign gmii_tx_en      = 1'b0;
     assign gmii_tx_er      = 1'b0;
-    assign uart_txd        = {C_UART_PORT{1'b1}};  // UART 空闲为高电平
-    assign uart_tx_enable  = {C_UART_PORT{1'b0}};  // 方向使能空闲关闭
-    assign uart_rx_enable  = {C_UART_PORT{1'b0}};  // 方向使能空闲关闭
 
     //-------------------------------------------------------------------------
     // 3. AXI4-Lite 地址解码器（1→2）
@@ -358,5 +377,48 @@ module gateway_top #(
         .uart_ip_send_byte_cnt            (uart_ip_send_byte_cnt),   // 发送字节计数输入
         .uart_ip_receive_byte_cnt       (uart_ip_receive_byte_cnt)   // 接收字节计数输入
     );
+
+
+    //-------------------------------------------------------------------------
+    // 6. 8 路 A1 流程图串口数据通路（§3.14~§3.17 与数据填包头）
+    //-------------------------------------------------------------------------
+    /*
+     每路 uart_channel 串联：串口数据接收 -> 串口数据接收格式转换 -> 数据填包头
+     （发送方向）以及 串口数据发送格式转换 -> 串口数据发送（接收方向）。
+     8 合 1 与 1 分 8 模块按实施方案后续批次实现，本层引出对应内部格式总线。
+     通道号取 1..8（A1 附.3 报文通道），发送帧间隔与物理类型由 UART IP 配置窗口提供。
+    */
+    genvar uart_i;
+    generate
+        for (uart_i = 0; uart_i < C_UART_PORT; uart_i = uart_i + 1) begin : g_uart_channel
+            uart_channel #(
+                .C_INITIAL_CONFIG (32'd1085)
+            ) u_uart_channel (
+                .sys_clk            (clk_core),
+                .sys_rst_n          (rst_core_n),
+                .uart_rxd           (uart_rxd[uart_i]),
+                .uart_485_422_sel   (uart_ip_485_422_sel[uart_i]),
+                .uart_config        (uart_ip_config[uart_i*32 +: 32]),
+                .tx_delay_time      (uart_ip_delay[uart_i*32 +: 32]),
+                .channel_id         (uart_i + 1),
+                .ptp_ts             (ptp_ts),
+                .ptp_ts_valid       (ptp_ts_valid),
+                .tx_internal_ready  (tx_internal_ready[uart_i]),
+                .rx_internal_data   (rx_internal_data[uart_i*8 +: 8]),
+                .rx_internal_ctrl   (rx_internal_ctrl[uart_i*3 +: 3]),
+                .tx_internal_data   (tx_internal_data[uart_i*8 +: 8]),
+                .tx_internal_ctrl   (tx_internal_ctrl[uart_i*3 +: 3]),
+                .rx_internal_ready  (rx_internal_ready[uart_i]),
+                .uart_txd           (uart_txd[uart_i]),
+                .uart_tx_enable     (uart_tx_enable[uart_i]),
+                .uart_rx_enable     (uart_rx_enable[uart_i]),
+                .receive_byte_cnt   (uart_ip_receive_byte_cnt[uart_i*32 +: 32]),
+                .send_byte_cnt      (uart_ip_send_byte_cnt[uart_i*32 +: 32]),
+                .rx_fmt_drop_cnt    (uart_rx_fmt_drop_cnt[uart_i*32 +: 32]),
+                .hdr_drop_cnt       (uart_hdr_drop_cnt[uart_i*32 +: 32]),
+                .tx_fmt_drop_cnt    (uart_tx_fmt_drop_cnt[uart_i*32 +: 32])
+            );
+        end
+    endgenerate
 
 endmodule

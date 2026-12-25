@@ -63,7 +63,8 @@ module asy_uart_tx(
     output wire         uart_rx_enable,
     output reg          uart_tx,
     output reg          tx_finish_asyc,
-    output wire  [31:0] send_byte_cnt
+    output wire  [31:0] send_byte_cnt,
+    output wire         tx_full
 
     );
 
@@ -106,7 +107,6 @@ module asy_uart_tx(
      clocks_per_baud=125M/baud 决定整比特中心；break_condition=16×分频
      用于 Break 检测；baud_counter 从预装值递减到 1 产生 zero_baud_counter 单拍脉冲。
     */
-    wire  tx_full;                  // 2048B 发送缓存写域满标志，用于整帧丢弃判定
     reg   tx_busy;                  // 发送器占用标志，防止帧间隔等待期间被重复启动
     wire [23:0] clocks_per_baud;    // 整比特波特率分频，预装 baud_counter 的基准
     wire [27:0] break_condition;    // 16 倍波特率周期，用于长低电平 Break 条件判定

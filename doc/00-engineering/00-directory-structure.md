@@ -117,9 +117,9 @@
 
 ---
 
-### `rtl/uart/src/` — UART 子系统规范化移植源码
+### `rtl/uart/src/` — A1 流程图串口数据通路与底层核心
 
-**放什么**：按 B 方案（DEC-43）从老串口 IP 逐份规范化移植的 13 个 `.v` 源码（`asy_uart_rx.v`、`asy_uart_tx.v`、`axi_eth2uart.v`、`axi_eth2uart_reg.v`、`clk_generator.v`、`dwc_eqos_crc.v`、`eth_rx_top.v`、`eth_rx_uart_tx.v`、`eth_tx_ifs.v`、`eth_tx_top.v`、`frame_tx_asyc.v`、`uart_rx_eth_tx.v`、`udp_chksum_gen.v`），保持原模块名、端口名与寄存器偏移，再在移植文件上落实 A1 改动与 DEC-44/45 口径。
+**放什么**：① 按 A1 §1.1/§1.2 流程图的串口主链模块（PRB-030）：`uart_rx.v`（§3.14 串口数据接收）、`uart_rx_fmt_conv.v`（§3.15 接收格式转换 + PTP 时间戳）、`uart_payload_hdr.v`（数据填包头 `F2`+`n`+长度）、`uart_tx_fmt_conv.v`（§3.16 发送格式转换，去 14B 内部头）、`uart_tx.v`（§3.17 串口数据发送）、`uart_channel.v`（单通道链路封装，顶层例化 8 份）；② B 方案（DEC-43）规范化移植并保留的底层核心 `asy_uart_rx.v`、`asy_uart_tx.v` 与软件寄存器兼容 `axi_eth2uart_reg.v`。老 UDP/GMII 一体化链模块（`axi_eth2uart.v`、`uart_rx_eth_tx.v`、`eth_rx_uart_tx.v`、`eth_tx_top.v`、`eth_rx_top.v`、`eth_tx_ifs.v`、`frame_tx_asyc.v`、`dwc_eqos_crc.v`、`udp_chksum_gen.v`、`clk_generator.v`）已在 PRB-030 删除，不再由单串口 IP 自行封装/解包 UDP/IP。
 
 **不放什么**：UART 专用 IP 配置与例化模板（放 `rtl/uart/ip/`）、UART testbench（放 `rtl/uart/tb/`）、仓库外老源码原件（不修改、不入库）。
 
