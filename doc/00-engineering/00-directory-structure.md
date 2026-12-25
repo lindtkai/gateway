@@ -155,7 +155,7 @@
 
 ### `sim/tb/` — Testbench
 
-**放什么**：`tb_<被测模块名>.v`，与被测模块一一对应，包含激励生成、时钟复位产生、断言/自查（`$display`、`$error` 或自建 scoreboard）。
+**放什么**：`tb_<被测模块名>.v`，与被测模块一一对应，包含激励生成、时钟复位产生、断言/自查（`$display`、`$error` 或自建 scoreboard）。当前已落地顶层集成回归测试台 `sim/tb/tb_gateway_top.v`（PRB-034，例化 `rtl/top/gateway_top.v`，覆盖 AXI 窗口译码、寄存器读写、SLVERR 与 UART 顶层连线）。
 
 **子系统就近归置**：UART 子系统自带 testbench 放 `rtl/uart/tb/`（按用户要求，与 `rtl/uart/ip/` 同级）；其余新增 testbench 放 `sim/tb/`。
 
