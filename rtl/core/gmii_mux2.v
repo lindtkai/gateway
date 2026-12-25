@@ -64,6 +64,8 @@ module gmii_mux2 (
     reg  [31:0] in0_cnt;     // 入口 0 帧计数
     reg  [31:0] in1_cnt;     // 入口 1 帧计数
     reg  [31:0] out_cnt;     // 出口总帧计数
+    reg         drop0_r;     // 入口 0 整帧丢弃标志
+    reg         drop1_r;     // 入口 1 整帧丢弃标志
 
     /*
      入口溢出检测：帧首即满或帧中写满时拉高 drop_ch[i]，直到该帧 eof 才释放，

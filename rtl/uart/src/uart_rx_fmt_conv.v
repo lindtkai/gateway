@@ -65,6 +65,9 @@ module uart_rx_fmt_conv (
     wire        out_hdr;         // 处于输出 10B 头阶段
     wire        out_data;        // 处于输出净荷阶段
     wire        hdr_last;        // 10B 头输出至末字节
+    wire        out_phase;       // 输出阶段组合指示
+    wire        hdr_last_byte;   // 无净荷帧的头尾判决
+    wire        data_last_byte;  // 净荷末字节判决
     wire        in_valid;        // 输入数据有效位，uart_ctrl_in[0]
     wire        in_sof;          // 输入帧首指示，uart_ctrl_in[2]
     wire        in_eof;          // 输入帧尾指示，uart_ctrl_in[1]

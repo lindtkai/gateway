@@ -103,6 +103,7 @@ module gmii_to_internal (
     assign vlan_frame    = (eth_type == 16'h8100);                        // 0x8100 表示 VLAN 帧
     assign payload_start = vlan_frame ? 9'd50 : 9'd46;                    // 跳过 42/46B 头与 4B 数据头
     assign hdr_valid     = (eth_type == 16'h0800) && (ip_proto == 8'h11) &&
+        (byte_idx >= (vlan_frame ? 9'd48 : 9'd44));
     assign can_route     = hdr_valid && (hdr_type_r == 8'hF1);            // F1 送 CAN 侧
     assign uart_route    = hdr_valid && (hdr_type_r == 8'hF2);            // F2 送串口侧
     assign stage_wr      = gmii_rx_dv && !stage_full && (cur_state == M2I_STATE_RECV);

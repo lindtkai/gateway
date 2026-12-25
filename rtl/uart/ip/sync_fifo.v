@@ -17,7 +17,7 @@ v1.0  2026-12-24 18:35  lindt  创建，统一 125M 域内缓存实现
 
 module sync_fifo #(
     parameter integer C_DATA_WIDTH = 8,   // 数据位宽：8bit 内部字节流
-    parameter integer C_ADDR_WIDTH = 11;  // 地址位宽：11 对应 2048 深度
+    parameter integer C_ADDR_WIDTH = 11   // 地址位宽：11 对应 2048 深度
     )(
     input wire clk,                            // 统一 125M 时钟
     input wire rst_n,                          // 低有效复位
