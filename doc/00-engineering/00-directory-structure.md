@@ -101,7 +101,7 @@
 
 **不放什么**：testbench、仿真专用模型、纯第三方代码。
 
-**当前清单（PRB-032）**：寄存器/解码 `axi_lite_decoder.v`、`reg_ctrl.v`、`uart_ip_reg_array.v`，公共 2048B 缓存 `core_sync_fifo.v`，汇聚与选路 `internal_mux8.v`、`ch_select.v`、`internal_mux2.v`、`data_demux8.v`，封装解包 `eth_pkt_encap.v`（8 目的遍历查表）、`gmii_encap.v`、`gmii_mux2.v`、`gmii_demux2.v`、`gmii_to_internal.v`，统计汇总 `cnt_aggregator.v`（108 路），全链集成 `gateway_data_path.v`，全局参数 `project_params.vh`。
+**当前清单（PRB-033）**：寄存器/解码 `axi_lite_decoder.v`、`reg_ctrl.v`，汇聚与选路 `internal_mux8.v`、`ch_select.v`、`internal_mux2.v`、`data_demux8.v`，封装解包 `eth_pkt_encap.v`（8 目的遍历查表）、`gmii_encap.v`、`gmii_mux2.v`、`gmii_demux2.v`、`gmii_to_internal.v`，统计汇总 `cnt_aggregator.v`（108 路），全链集成 `gateway_data_path.v`，全局参数 `project_params.vh`。（公共 2048B 缓存 `core_sync_fifo.v` 已按 PRB-033 迁回 `rtl/common/`；UART IP 窗口分发 `uart_ip_reg_array.v` 已按 PRB-033 移入 `rtl/uart/src/`。）
 
 **要求**：必须可综合、无延迟语句（`#10`）、无 `initial`（FPGA 上仅限寄存器初值这种固件明确支持的用法）、复位策略统一。
 
@@ -111,7 +111,7 @@
 
 **放什么**：与具体业务无关、可跨项目复用的纯 RTL 小件——异步 FIFO、CDC 两级同步器、复位同步器、分频/倍频、边沿检测、跨时钟握手、CRC 并行计算、Gray 码转换等。
 
-**当前状态**：目前仅 UART 子系统例化自研 FIFO（`async_fifo.v`、`sync_fifo.v`），已按 PRB-028 就近移入 `rtl/uart/ip/`；本目录暂空，待出现跨子系统复用需求时迁回。
+**当前状态**：`core_sync_fifo.v`（PRB-031 抽象、PRB-033 由 `rtl/core/` 迁回）为本目录现有公共单元，被 `rtl/core/` 下 8 个汇聚/选路/封装模块例化共 9 处；UART 子系统专用的自研 FIFO（`async_fifo.v`、`sync_fifo.v`）仍按 PRB-028 就近放在 `rtl/uart/ip/`，待出现跨子系统复用需求时再升入本目录。
 
 **与 `rtl/core/` 的区别**：`core/` 是"这个项目要做什么"，`common/` 是"任何项目都可能用到什么"。放进来的东西应当能独立单元测试，且不依赖 `core/` 里任何模块。
 
@@ -121,7 +121,7 @@
 
 ### `rtl/uart/src/` — A1 流程图串口数据通路与底层核心
 
-**放什么**：① 按 A1 §1.1/§1.2 流程图的串口主链模块（PRB-030）：`uart_rx.v`（§3.14 串口数据接收）、`uart_rx_fmt_conv.v`（§3.15 接收格式转换 + PTP 时间戳）、`uart_payload_hdr.v`（数据填包头 `F2`+`n`+长度）、`uart_tx_fmt_conv.v`（§3.16 发送格式转换，去 14B 内部头）、`uart_tx.v`（§3.17 串口数据发送）、`uart_channel.v`（单通道链路封装，顶层例化 8 份）；② B 方案（DEC-43）规范化移植并保留的底层核心 `asy_uart_rx.v`、`asy_uart_tx.v` 与软件寄存器兼容 `axi_eth2uart_reg.v`。老 UDP/GMII 一体化链模块（`axi_eth2uart.v`、`uart_rx_eth_tx.v`、`eth_rx_uart_tx.v`、`eth_tx_top.v`、`eth_rx_top.v`、`eth_tx_ifs.v`、`frame_tx_asyc.v`、`dwc_eqos_crc.v`、`udp_chksum_gen.v`、`clk_generator.v`）已在 PRB-030 删除，不再由单串口 IP 自行封装/解包 UDP/IP。
+**放什么**：① UART IP 寄存器窗口 1→8 分发模块 `uart_ip_reg_array.v`（PRB-033 由 `rtl/core/` 移入，对应《寄存器手册》v5.0 §九）；② 按 A1 §1.1/§1.2 流程图的串口主链模块（PRB-030）：`uart_rx.v`（§3.14 串口数据接收）、`uart_rx_fmt_conv.v`（§3.15 接收格式转换 + PTP 时间戳）、`uart_payload_hdr.v`（数据填包头 `F2`+`n`+长度）、`uart_tx_fmt_conv.v`（§3.16 发送格式转换，去 14B 内部头）、`uart_tx.v`（§3.17 串口数据发送）、`uart_channel.v`（单通道链路封装，顶层例化 8 份）；③ B 方案（DEC-43）规范化移植并保留的底层核心 `asy_uart_rx.v`、`asy_uart_tx.v` 与软件寄存器兼容 `axi_eth2uart_reg.v`。老 UDP/GMII 一体化链模块（`axi_eth2uart.v`、`uart_rx_eth_tx.v`、`eth_rx_uart_tx.v`、`eth_tx_top.v`、`eth_rx_top.v`、`eth_tx_ifs.v`、`frame_tx_asyc.v`、`dwc_eqos_crc.v`、`udp_chksum_gen.v`、`clk_generator.v`）已在 PRB-030 删除，不再由单串口 IP 自行封装/解包 UDP/IP。
 
 **不放什么**：UART 专用 IP 配置与例化模板（放 `rtl/uart/ip/`）、UART testbench（放 `rtl/uart/tb/`）、仓库外老源码原件（不修改、不入库）。
 

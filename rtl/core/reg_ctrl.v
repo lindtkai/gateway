@@ -37,7 +37,7 @@ v1.0  2026-12-24 21:30  lindt  创建，按《寄存器手册》v5.0 实现本机信息、
    最后写表项有效使能 0x0134；配置过程中表项编号不可切换，由软件保证。
 5. ICB 分发（§九）：CFG 为各通道配置向量总线，RLY 为 16 行中继掩码总线，
    TBL 为 128 项转发表查表请求/响应接口，CNT 为统计事件汇总输入。
-   CAN IP 窗口及 UART IP 老源码兼容窗口由顶层解码器与 uart_ip_reg_array.v 处理，
+   CAN IP 窗口及 UART IP 老源码兼容窗口由顶层解码器与 rtl/uart/src/uart_ip_reg_array.v 处理，
    本模块不代理写 IP 寄存器（DEC-31/39/40）。
 */
 module reg_ctrl #(

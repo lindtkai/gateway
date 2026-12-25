@@ -44,4 +44,4 @@
 | `async_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，格雷码指针 CDC | `rtl/uart/src/asy_uart_rx.v`（2 处） | 8bit×2048B 接收字节缓存、11bit×64 帧长缓存，替代老 Xilinx `rx_data_fifo`/`rx_length_fifo` |
 | `sync_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，共同时钟 | `rtl/uart/src/asy_uart_tx.v`（1 处）、`uart_rx_fmt_conv.v`、`uart_payload_hdr.v`、`uart_tx_fmt_conv.v`（各 1 处，PRB-030） | 8bit×2048B 各级整帧缓存，替代老 Xilinx `tx_fifo`；A1 串口主链统一整帧写入后再读出 |
 
-两者目前仅由 UART 子系统使用，故按「UART 用到的 IP 统一归置 `rtl/uart/ip/`」就近存放；若后续其他子系统复用，再按目录规范升回 `rtl/common/`。
+两者目前仅由 UART 子系统使用，故按「UART 用到的 IP 统一归置 `rtl/uart/ip/`」就近存放；若后续其他子系统复用，再按目录规范升回 `rtl/common/`。PRB-033 已将跨子系统共用的 `core_sync_fifo.v` 由 `rtl/core/` 迁回 `rtl/common/`（与此处 UART 专用 FIFO 不是同一文件），`rtl/common/` 不再为空。

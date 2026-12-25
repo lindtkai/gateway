@@ -23,7 +23,7 @@ v1.2  2026-12-25 10:00  lindt  PRB-031：接入 gateway_data_path 全链，ICB TBL/CNT
 /*
 【顶层设计说明】
 1. 实现范围（按用户要求「先做 top 文件和串口寄存器读写，can 的部分可以先不做」）：
-   本层例化 axi_lite_decoder.v、reg_ctrl.v、uart_ip_reg_array.v 三个子模块，
+   本层例化 axi_lite_decoder.v、reg_ctrl.v、rtl/uart/src/uart_ip_reg_array.v 三个子模块，
    构成完整的软件配置与寄存器读写子系统；AXI4-Lite 单一基地址 0x4000_0000
    （DEC-41），用户表窗口 0x4000_0000~0x4000_11FF 返回 OKAY/SLVERR，
    UART IP 窗口 0x4002_4000~0x4002_BFFF 分发到 8 个老串口 IP 寄存器从接口，
