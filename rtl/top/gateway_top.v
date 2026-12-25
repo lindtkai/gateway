@@ -6,9 +6,9 @@
 功能      : 软件配置总线端口、8 路 UART IP 寄存器窗口分发、ICB 配置分发与
             A1 §1.1/§1.2 全链路 GMII 数据通路集成
 创建日期  : 2026-12-24 22:20
-最后修改  : 2026-12-25 10:00
+最后修改  : 2026-12-25 16:10
 语言      : Verilog-2005
-版本      : v1.2
+版本      : v1.3
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
@@ -18,6 +18,8 @@ v1.1  2026-12-25 10:00  lindt  PRB-030：按 A1 流程图接入 8 路 uart_channel，
                               串口物理链路与内部格式总线接通，GMII 仍保持安全空闲
 v1.2  2026-12-25 10:00  lindt  PRB-031：接入 gateway_data_path 全链，ICB TBL/CNT
                               与 P5 GMII 收发接通，CAN 侧按用户要求暂缓
+v1.3  2026-12-25 16:10  lindt  PRB-035：AXI 配置下游改为单套 32bit 绝对地址总线
+                              加 dec_m_sel 高位片选，两个从机按片选门控响应
 =============================================================================
 */
 /*
@@ -165,48 +167,40 @@ module gateway_top #(
     //-------------------------------------------------------------------------
     // 1. 内部解码器到从模块的连线
     //-------------------------------------------------------------------------
-    wire [12:0]    dec_m0_awaddr;   // 用户表从口 0 字节地址
-    wire [2:0]     dec_m0_awprot;   // 用户表从口 0 保护属性
-    wire           dec_m0_awvalid;  // 用户表从口 0 地址有效
-    wire           dec_m0_awready;  // 用户表从口 0 地址就绪
-    wire [31:0]    dec_m0_wdata;    // 用户表从口 0 写数据
-    wire [3:0]     dec_m0_wstrb;    // 用户表从口 0 字节选通
-    wire           dec_m0_wvalid;   // 用户表从口 0 写数据有效
-    wire           dec_m0_wready;   // 用户表从口 0 写数据就绪
-    wire [1:0]     dec_m0_bresp;    // 用户表从口 0 写响应码
-    wire           dec_m0_bvalid;   // 用户表从口 0 写响应有效
-    wire           dec_m0_bready;   // 用户表从口 0 写响应就绪
-    wire [12:0]    dec_m0_araddr;   // 用户表从口 0 字节地址
-    wire [2:0]     dec_m0_arprot;   // 用户表从口 0 保护属性
-    wire           dec_m0_arvalid;  // 用户表从口 0 读地址有效
-    wire           dec_m0_arready;  // 用户表从口 0 读地址就绪
-    wire [31:0]    dec_m0_rdata;    // 用户表从口 0 读数据
-    wire [1:0]     dec_m0_rresp;    // 用户表从口 0 读响应码
-    wire           dec_m0_rvalid;   // 用户表从口 0 读数据有效
-    wire           dec_m0_rready;   // 用户表从口 0 读数据就绪
-
-    wire [14:0]    dec_m1_awaddr;   // UART IP 从口 1 字节地址
-    wire [2:0]     dec_m1_awprot;   // UART IP 从口 1 保护属性
-    wire           dec_m1_awvalid;  // UART IP 从口 1 地址有效
-    wire           dec_m1_awready;  // UART IP 从口 1 地址就绪
-    wire [31:0]    dec_m1_wdata;    // UART IP 从口 1 写数据
-    wire [3:0]     dec_m1_wstrb;    // UART IP 从口 1 字节选通
-    wire           dec_m1_wvalid;   // UART IP 从口 1 写数据有效
-    wire           dec_m1_wready;   // UART IP 从口 1 写数据就绪
-    wire [1:0]     dec_m1_bresp;    // UART IP 从口 1 写响应码
-    wire           dec_m1_bvalid;   // UART IP 从口 1 写响应有效
-    wire           dec_m1_bready;   // UART IP 从口 1 写响应就绪
-    wire [14:0]    dec_m1_araddr;   // UART IP 从口 1 字节地址
-    wire [2:0]     dec_m1_arprot;   // UART IP 从口 1 保护属性
-    wire           dec_m1_arvalid;  // 从口 1 读地址有效
-    wire           dec_m1_arready;  // UART IP 从口 1 读地址就绪
-    wire [31:0]    dec_m1_rdata;    // UART IP 从口 1 读数据
-    wire [1:0]     dec_m1_rresp;    // UART IP 从口 1 读响应码
-    wire           dec_m1_rvalid;   // UART IP 从口 1 读数据有效
-    wire           dec_m1_rready;   // UART IP 从口 1 读数据就绪
+    // PRB-035 单套下游 AXI 请求总线：32bit 绝对地址广播，由 dec_m_sel 片选
+    wire [31:0]    dec_m_awaddr;    // 下游写地址（32bit 绝对地址）
+    wire [2:0]     dec_m_awprot;    // 下游写保护属性
+    wire           dec_m_awvalid;   // 下游写地址有效
+    wire [31:0]    dec_m_wdata;     // 下游写数据
+    wire [3:0]     dec_m_wstrb;     // 下游写字节选通
+    wire           dec_m_wvalid;    // 下游写数据有效
+    wire           dec_m_bready;    // 下游写响应就绪
+    wire [31:0]    dec_m_araddr;    // 下游读地址（32bit 绝对地址）
+    wire [2:0]     dec_m_arprot;    // 下游读保护属性
+    wire           dec_m_arvalid;   // 下游读地址有效
+    wire           dec_m_rready;    // 下游读数据就绪
+    wire [1:0]     dec_m_sel;       // 高位片选 0=错误 1=用户表 2=UART IP
+    // 从机 0（用户表 reg_ctrl.v）响应回传
+    wire           dec_s0_awready;  // 用户表写地址就绪
+    wire           dec_s0_wready;   // 用户表写数据就绪
+    wire [1:0]     dec_s0_bresp;    // 用户表写响应码
+    wire           dec_s0_bvalid;   // 用户表写响应有效
+    wire           dec_s0_arready;  // 用户表读地址就绪
+    wire [31:0]    dec_s0_rdata;    // 用户表读数据
+    wire [1:0]     dec_s0_rresp;    // 用户表读响应码
+    wire           dec_s0_rvalid;   // 用户表读数据有效
+    // 从机 1（UART IP 窗口 uart_ip_reg_array.v）响应回传
+    wire           dec_s1_awready;  // UART IP 写地址就绪
+    wire           dec_s1_wready;   // UART IP 写数据就绪
+    wire [1:0]     dec_s1_bresp;    // UART IP 写响应码
+    wire           dec_s1_bvalid;   // UART IP 写响应有效
+    wire           dec_s1_arready;  // UART IP 读地址就绪
+    wire [31:0]    dec_s1_rdata;    // UART IP 读数据
+    wire [1:0]     dec_s1_rresp;    // UART IP 读响应码
+    wire           dec_s1_rvalid;   // UART IP 读数据有效
 
     //-------------------------------------------------------------------------
-    // 3. AXI4-Lite 地址解码器（1→2）
+    // 3. AXI4-Lite 高位片选解码器（单套下游总线）
     //-------------------------------------------------------------------------
     axi_lite_decoder #(
         .C_USER_WIN_BASE                 (32'h4000_0000),   // 用户表窗口起始绝对地址
@@ -235,44 +229,34 @@ module gateway_top #(
         .s_axi_rresp                      (s_axi_rresp),      // AXI 读响应码
         .s_axi_rvalid                    (s_axi_rvalid),      // AXI 读数据有效
         .s_axi_rready                    (s_axi_rready),      // AXI 读数据就绪
-        .m0_awaddr                          (dec_m0_awaddr),  // 从口 0 字节地址
-        .m0_awprot                          (dec_m0_awprot),  // 从口 0 保护属性
-        .m0_awvalid                        (dec_m0_awvalid),  // 从口 0 地址有效
-        .m0_awready                        (dec_m0_awready),  // 从口 0 地址就绪
-        .m0_wdata                            (dec_m0_wdata),  // 从口 0 写数据
-        .m0_wstrb                            (dec_m0_wstrb),  // 从口 0 字节选通
-        .m0_wvalid                          (dec_m0_wvalid),  // 从口 0 写数据有效
-        .m0_wready                          (dec_m0_wready),  // 从口 0 写数据就绪
-        .m0_bresp                            (dec_m0_bresp),  // 从口 0 写响应码
-        .m0_bvalid                          (dec_m0_bvalid),  // 从口 0 写响应有效
-        .m0_bready                          (dec_m0_bready),  // 从口 0 写响应就绪
-        .m0_araddr                          (dec_m0_araddr),  // 从口 0 字节地址
-        .m0_arprot                          (dec_m0_arprot),  // 从口 0 保护属性
-        .m0_arvalid                        (dec_m0_arvalid),  // 从口 0 读地址有效
-        .m0_arready                        (dec_m0_arready),  // 从口 0 读地址就绪
-        .m0_rdata                            (dec_m0_rdata),  // 从口 0 读数据
-        .m0_rresp                            (dec_m0_rresp),  // 从口 0 读响应码
-        .m0_rvalid                          (dec_m0_rvalid),  // 从口 0 读数据有效
-        .m0_rready                          (dec_m0_rready),  // 从口 0 读数据就绪
-        .m1_awaddr                          (dec_m1_awaddr),  // 从口 1 字节地址
-        .m1_awprot                          (dec_m1_awprot),  // 从口 1 保护属性
-        .m1_awvalid                        (dec_m1_awvalid),  // 从口 1 地址有效
-        .m1_awready                        (dec_m1_awready),  // 从口 1 地址就绪
-        .m1_wdata                            (dec_m1_wdata),  // 从口 1 写数据
-        .m1_wstrb                            (dec_m1_wstrb),  // 从口 1 字节选通
-        .m1_wvalid                          (dec_m1_wvalid),  // 从口 1 写数据有效
-        .m1_wready                          (dec_m1_wready),  // 从口 1 写数据就绪
-        .m1_bresp                            (dec_m1_bresp),  // 从口 1 写响应码
-        .m1_bvalid                          (dec_m1_bvalid),  // 从口 1 写响应有效
-        .m1_bready                          (dec_m1_bready),  // 从口 1 写响应就绪
-        .m1_araddr                          (dec_m1_araddr),  // 从口 1 字节地址
-        .m1_arprot                          (dec_m1_arprot),  // 从口 1 保护属性
-        .m1_arvalid                        (dec_m1_arvalid),  // 从口 1 读地址有效
-        .m1_arready                        (dec_m1_arready),  // 从口 1 读地址就绪
-        .m1_rdata                            (dec_m1_rdata),  // 从口 1 读数据
-        .m1_rresp                            (dec_m1_rresp),  // 从口 1 读响应码
-        .m1_rvalid                          (dec_m1_rvalid),  // 从口 1 读数据有效
-        .m1_rready                          (dec_m1_rready)   // 从口 1 读数据就绪
+        .m_awaddr                           (dec_m_awaddr),   // 下游写地址
+        .m_awprot                           (dec_m_awprot),   // 下游写保护
+        .m_awvalid                          (dec_m_awvalid),  // 下游写地址有效
+        .m_wdata                            (dec_m_wdata),    // 下游写数据
+        .m_wstrb                            (dec_m_wstrb),    // 下游写字节选通
+        .m_wvalid                           (dec_m_wvalid),   // 下游写数据有效
+        .m_bready                           (dec_m_bready),   // 下游写响应就绪
+        .m_araddr                           (dec_m_araddr),   // 下游读地址
+        .m_arprot                           (dec_m_arprot),   // 下游读保护
+        .m_arvalid                          (dec_m_arvalid),  // 下游读地址有效
+        .m_rready                           (dec_m_rready),   // 下游读数据就绪
+        .m_sel                              (dec_m_sel),      // 高位片选
+        .s0_awready                         (dec_s0_awready), // 用户表写地址就绪
+        .s0_wready                          (dec_s0_wready),  // 用户表写数据就绪
+        .s0_bresp                           (dec_s0_bresp),   // 用户表写响应码
+        .s0_bvalid                          (dec_s0_bvalid),  // 用户表写响应有效
+        .s0_arready                         (dec_s0_arready), // 用户表读地址就绪
+        .s0_rdata                           (dec_s0_rdata),   // 用户表读数据
+        .s0_rresp                           (dec_s0_rresp),   // 用户表读响应码
+        .s0_rvalid                          (dec_s0_rvalid),  // 用户表读数据有效
+        .s1_awready                         (dec_s1_awready), // UART IP 写地址就绪
+        .s1_wready                          (dec_s1_wready),  // UART IP 写数据就绪
+        .s1_bresp                           (dec_s1_bresp),   // UART IP 写响应码
+        .s1_bvalid                          (dec_s1_bvalid),  // UART IP 写响应有效
+        .s1_arready                         (dec_s1_arready), // UART IP 读地址就绪
+        .s1_rdata                           (dec_s1_rdata),   // UART IP 读数据
+        .s1_rresp                           (dec_s1_rresp),   // UART IP 读响应码
+        .s1_rvalid                          (dec_s1_rvalid)   // UART IP 读数据有效
     );
 
     //-------------------------------------------------------------------------
@@ -287,27 +271,28 @@ module gateway_top #(
     ) u_reg_ctrl (
         .s_axi_aclk                             (s_axi_aclk),   // 100M AXI 配置时钟
         .s_axi_aresetn                       (s_axi_aresetn),   // AXI 域低有效复位
+        .s_axi_sel                             (dec_m_sel),     // 高位片选 1=用户表
         .clk_core                                 (clk_core),   // 125M 核心时钟
         .rst_core_n                             (rst_core_n),   // 核心域低有效复位
-        .s_axi_awaddr                         (dec_m0_awaddr),  // AXI 写地址
-        .s_axi_awprot                         (dec_m0_awprot),  // AXI 写保护
-        .s_axi_awvalid                       (dec_m0_awvalid),  // AXI 写地址有效
-        .s_axi_awready                       (dec_m0_awready),  // AXI 写地址就绪
-        .s_axi_wdata                           (dec_m0_wdata),  // AXI 写数据
-        .s_axi_wstrb                           (dec_m0_wstrb),  // AXI 字节选通
-        .s_axi_wvalid                         (dec_m0_wvalid),  // AXI 写数据有效
-        .s_axi_wready                         (dec_m0_wready),  // AXI 写数据就绪
-        .s_axi_bresp                           (dec_m0_bresp),  // AXI 写响应码
-        .s_axi_bvalid                         (dec_m0_bvalid),  // AXI 写响应有效
-        .s_axi_bready                         (dec_m0_bready),  // AXI 写响应就绪
-        .s_axi_araddr                         (dec_m0_araddr),  // AXI 读地址
-        .s_axi_arprot                         (dec_m0_arprot),  // AXI 读保护
-        .s_axi_arvalid                       (dec_m0_arvalid),  // AXI 读地址有效
-        .s_axi_arready                       (dec_m0_arready),  // AXI 读地址就绪
-        .s_axi_rdata                           (dec_m0_rdata),  // AXI 读数据
-        .s_axi_rresp                           (dec_m0_rresp),  // AXI 读响应码
-        .s_axi_rvalid                         (dec_m0_rvalid),  // AXI 读数据有效
-        .s_axi_rready                         (dec_m0_rready),  // AXI 读数据就绪
+        .s_axi_awaddr                         (dec_m_awaddr),   // AXI 写地址
+        .s_axi_awprot                         (dec_m_awprot),   // AXI 写保护
+        .s_axi_awvalid                       (dec_m_awvalid),   // AXI 写地址有效
+        .s_axi_awready                       (dec_s0_awready),  // AXI 写地址就绪
+        .s_axi_wdata                           (dec_m_wdata),   // AXI 写数据
+        .s_axi_wstrb                           (dec_m_wstrb),   // AXI 字节选通
+        .s_axi_wvalid                         (dec_m_wvalid),   // AXI 写数据有效
+        .s_axi_wready                         (dec_s0_wready),  // AXI 写数据就绪
+        .s_axi_bresp                           (dec_s0_bresp),  // AXI 写响应码
+        .s_axi_bvalid                         (dec_s0_bvalid),  // AXI 写响应有效
+        .s_axi_bready                         (dec_m_bready),   // AXI 写响应就绪
+        .s_axi_araddr                         (dec_m_araddr),   // AXI 读地址
+        .s_axi_arprot                         (dec_m_arprot),   // AXI 读保护
+        .s_axi_arvalid                       (dec_m_arvalid),   // AXI 读地址有效
+        .s_axi_arready                       (dec_s0_arready),  // AXI 读地址就绪
+        .s_axi_rdata                           (dec_s0_rdata),  // AXI 读数据
+        .s_axi_rresp                           (dec_s0_rresp),  // AXI 读响应码
+        .s_axi_rvalid                         (dec_s0_rvalid),  // AXI 读数据有效
+        .s_axi_rready                         (dec_m_rready),   // AXI 读数据就绪
         .cfg_gateway_mode                 (cfg_gateway_mode),   // 全局模式配置
         .cfg_local_mac                       (cfg_local_mac),   // 本机 MAC
         .cfg_local_ip                         (cfg_local_ip),   // 本机 IP
@@ -342,25 +327,26 @@ module gateway_top #(
     ) u_uart_ip_reg_array (
         .s_axi_aclk                                  (s_axi_aclk),   // 100M AXI 配置时钟
         .s_axi_aresetn                            (s_axi_aresetn),   // AXI 域低有效复位
-        .s_axi_awaddr                              (dec_m1_awaddr),  // AXI 写地址
-        .s_axi_awprot                              (dec_m1_awprot),  // AXI 写保护
-        .s_axi_awvalid                            (dec_m1_awvalid),  // AXI 写地址有效
-        .s_axi_awready                            (dec_m1_awready),  // AXI 写地址就绪
-        .s_axi_wdata                                (dec_m1_wdata),  // AXI 写数据
-        .s_axi_wstrb                                (dec_m1_wstrb),  // AXI 字节选通
-        .s_axi_wvalid                              (dec_m1_wvalid),  // AXI 写数据有效
-        .s_axi_wready                              (dec_m1_wready),  // AXI 写数据就绪
-        .s_axi_bresp                                (dec_m1_bresp),  // AXI 写响应码
-        .s_axi_bvalid                              (dec_m1_bvalid),  // AXI 写响应有效
-        .s_axi_bready                              (dec_m1_bready),  // AXI 写响应就绪
-        .s_axi_araddr                              (dec_m1_araddr),  // AXI 读地址
-        .s_axi_arprot                              (dec_m1_arprot),  // AXI 读保护
-        .s_axi_arvalid                            (dec_m1_arvalid),  // AXI 读地址有效
-        .s_axi_arready                            (dec_m1_arready),  // AXI 读地址就绪
-        .s_axi_rdata                                (dec_m1_rdata),  // AXI 读数据
-        .s_axi_rresp                                (dec_m1_rresp),  // AXI 读响应码
-        .s_axi_rvalid                              (dec_m1_rvalid),  // AXI 读数据有效
-        .s_axi_rready                              (dec_m1_rready),  // AXI 读数据就绪
+        .s_axi_sel                                  (dec_m_sel),     // 高位片选 2=UART IP
+        .s_axi_awaddr                              (dec_m_awaddr),   // AXI 写地址
+        .s_axi_awprot                              (dec_m_awprot),   // AXI 写保护
+        .s_axi_awvalid                            (dec_m_awvalid),   // AXI 写地址有效
+        .s_axi_awready                            (dec_s1_awready),  // AXI 写地址就绪
+        .s_axi_wdata                                (dec_m_wdata),   // AXI 写数据
+        .s_axi_wstrb                                (dec_m_wstrb),   // AXI 字节选通
+        .s_axi_wvalid                              (dec_m_wvalid),   // AXI 写数据有效
+        .s_axi_wready                              (dec_s1_wready),  // AXI 写数据就绪
+        .s_axi_bresp                                (dec_s1_bresp),  // AXI 写响应码
+        .s_axi_bvalid                              (dec_s1_bvalid),  // AXI 写响应有效
+        .s_axi_bready                              (dec_m_bready),   // AXI 写响应就绪
+        .s_axi_araddr                              (dec_m_araddr),   // AXI 读地址
+        .s_axi_arprot                              (dec_m_arprot),   // AXI 读保护
+        .s_axi_arvalid                            (dec_m_arvalid),   // AXI 读地址有效
+        .s_axi_arready                            (dec_s1_arready),  // AXI 读地址就绪
+        .s_axi_rdata                                (dec_s1_rdata),  // AXI 读数据
+        .s_axi_rresp                                (dec_s1_rresp),  // AXI 读响应码
+        .s_axi_rvalid                              (dec_s1_rvalid),  // AXI 读数据有效
+        .s_axi_rready                              (dec_m_rready),   // AXI 读数据就绪
         .uart_ip_syc_switch                  (uart_ip_syc_switch),   // 老兼容位
         .uart_ip_config                          (uart_ip_config),   // 老 IP 配置总线
         .uart_ip_delay                            (uart_ip_delay),   // 老 IP 帧间隔总线

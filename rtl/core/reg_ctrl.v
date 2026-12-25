@@ -6,21 +6,24 @@
 功能      : AXI4-Lite 100M 软件接口、用户拟定寄存器表全地址译码、32 位读清零统计、
             AXI 100M 与内部 125M 间 CDC 及 ICB 四类配置分发接口
 创建日期  : 2026-12-24 21:30
-最后修改  : 2026-12-24 21:30
+最后修改  : 2026-12-25 16:10
 语言      : Verilog-2005
-版本      : v1.0
+版本      : v1.1
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
 v1.0  2026-12-24 21:30  lindt  创建，按《寄存器手册》v5.0 实现本机信息、
                               128 项转发表、16 行中继表、8 路 CAN/UART 通道表、
                               统计计数与错误分类，以及 ICB 分发接口
+v1.1  2026-12-25 16:10  lindt  PRB-035 改为共享单套 32bit 绝对地址 AXI 总线，
+                                新增 s_axi_sel 片选门控，内部取低 13 位译码
 =============================================================================
 */
 /*
 【模块设计说明】
-1. 地址口径：本模块接收 axi_lite_decoder.v 用户表窗口（0x4000_0000~0x4000_11FF）
-   的 13 位窗口内偏移，逐地址对应《寄存器手册》v5.0 §二~§六、§八：
+1. 地址口径（PRB-035）：本模块与 UART IP 窗口从机共享单套 32bit 绝对地址
+    AXI 总线，由 s_axi_sel=1 片选；内部取绝对地址低 13 位作为用户表窗口
+    （0x4000_0000~0x4000_11FF）内偏移，逐地址对应《寄存器手册》v5.0 §二~§六、§八：
    0x0000~0x005C 本机信息与 12 个全局逻辑计数（§二、§八.1）；
    0x0100~0x013C 标准网关模式转发表（表项编号 + 128 项字段，§三）；
    0x0150~0x018C 中继转发表 16 行 8bit 目的掩码（§四）；
@@ -42,19 +45,20 @@ v1.0  2026-12-24 21:30  lindt  创建，按《寄存器手册》v5.0 实现本机信息、
 */
 module reg_ctrl #(
     parameter integer C_S_AXI_DATA_WIDTH = 32,
-    parameter integer C_S_AXI_ADDR_WIDTH = 13,
+    parameter integer C_S_AXI_ADDR_WIDTH = 32,
     parameter integer C_CAN_PORT = 8,
     parameter integer C_UART_PORT = 8,
     parameter integer C_FWD_ENTRY = 128
     )(
     input  wire                          s_axi_aclk,     // AXI 配置时钟 100M（DEC-36）
     input  wire                          s_axi_aresetn,  // AXI 域低有效复位
+    input  wire  [1:0]                   s_axi_sel,      // 高位片选，1=用户表才响应
     input  wire                          clk_core,       // 内部统一时钟 125M（DEC-11）
     input  wire                          rst_core_n,     // 核心域低有效复位
     /*
     主设备写通道：AW 与 W 同拍握手，地址与数据锁存后发起一次核心域访问。
     */
-    input  wire  [C_S_AXI_ADDR_WIDTH-1:0] s_axi_awaddr,     // 13bit 窗口内字节地址
+    input  wire  [C_S_AXI_ADDR_WIDTH-1:0] s_axi_awaddr,     // 32bit 绝对字节地址
     input  wire  [2:0]                   s_axi_awprot,      // AXI 写保护属性，透传
     input  wire                          s_axi_awvalid,     // 写地址有效
     output wire                          s_axi_awready,     // 写地址就绪
@@ -68,7 +72,7 @@ module reg_ctrl #(
     /*
     主设备读通道：AR 握手后锁存地址，核心域返回快照与错误标志后给出 R 通道响应。
     */
-    input  wire  [C_S_AXI_ADDR_WIDTH-1:0] s_axi_araddr,  // 13bit 窗口内字节地址
+    input  wire  [C_S_AXI_ADDR_WIDTH-1:0] s_axi_araddr,  // 32bit 绝对字节地址
     input  wire  [2:0]                   s_axi_arprot,   // AXI 读保护属性，透传
     input  wire                          s_axi_arvalid,  // 读地址有效
     output wire                          s_axi_arready,  // 读地址就绪
@@ -202,14 +206,21 @@ module reg_ctrl #(
     IDLE 拍完成地址/数据握手并锁存请求，WRITE_WAIT/READ_WAIT 等待核心域应答脉冲，
     BVALID/RVALID 拍等待主机 ready；单拍事务串行执行，无 outstanding 写或读。
     */
-    assign s_axi_awready = (axi_state == AXI_REG_STATE_IDLE) && s_axi_awvalid && s_axi_wvalid;  // A
-    assign s_axi_wready  = s_axi_awready;                                                       // 与
-    assign s_axi_arready = (axi_state == AXI_REG_STATE_IDLE) && s_axi_arvalid;                  // I
-    assign s_axi_bvalid  = (axi_state == AXI_REG_STATE_WRITE_BVALID);                           // 写
-    assign s_axi_bresp   = axi_bresp_reg;                                                       // 未
-    assign s_axi_rvalid  = (axi_state == AXI_REG_STATE_READ_RVALID);                            // 读
-    assign s_axi_rdata   = axi_rdata_reg;                                                       // 返
-    assign s_axi_rresp   = axi_rerr_reg ? 2'b10 : 2'b00;                                        // 读
+    /*
+        PRB-035 单总线片选门控：仅当解码器高位片选 s_axi_sel=1 时本从机驱动
+        握手与响应信号，其余片选下全部输出 0，避免与 UART IP 窗口从机多驱动。
+    */
+    wire sel_user = (s_axi_sel == 2'd1);  // 本从机被片选
+
+    assign s_axi_awready = sel_user && (axi_state == AXI_REG_STATE_IDLE) &&
+                            s_axi_awvalid && s_axi_wvalid;
+    assign s_axi_wready  = s_axi_awready;
+    assign s_axi_arready = sel_user && (axi_state == AXI_REG_STATE_IDLE) && s_axi_arvalid;
+    assign s_axi_bvalid  = sel_user && (axi_state == AXI_REG_STATE_WRITE_BVALID);
+    assign s_axi_bresp   = sel_user ? axi_bresp_reg : 2'b00;
+    assign s_axi_rvalid  = sel_user && (axi_state == AXI_REG_STATE_READ_RVALID);
+    assign s_axi_rdata   = sel_user ? axi_rdata_reg : 32'd0;
+    assign s_axi_rresp   = sel_user && axi_rerr_reg ? 2'b10 : 2'b00;
 
     always @(posedge s_axi_aclk or negedge s_axi_aresetn) begin
         if (!s_axi_aresetn) begin
@@ -227,14 +238,14 @@ module reg_ctrl #(
             case (axi_state)
                 AXI_REG_STATE_IDLE: begin
                     if (s_axi_awvalid && s_axi_wvalid) begin
-                        axi_req_addr  <= s_axi_awaddr;
+                        axi_req_addr  <= s_axi_awaddr[12:0];
                         axi_req_wdata <= s_axi_wdata;
                         axi_req_wstrb <= s_axi_wstrb;
                         axi_req_rw    <= 1'b1;
                         axi_req_pulse <= 1'b1;
                         axi_state     <= AXI_REG_STATE_WRITE_WAIT;
                     end else if (s_axi_arvalid) begin
-                        axi_req_addr  <= s_axi_araddr;
+                        axi_req_addr  <= s_axi_araddr[12:0];
                         axi_req_rw    <= 1'b0;
                         axi_req_pulse <= 1'b1;
                         axi_state     <= AXI_REG_STATE_READ_WAIT;
@@ -594,11 +605,11 @@ module reg_ctrl #(
                 tbl_dei[init_i]        <= 32'd0;
                 tbl_valid[init_i]      <= 32'd0;
             end
-            /*
+    /*
             复位默认值对应 A1/DEC 口径：标准网关模式；CAN 集合帧长 8 帧；
             串口集合帧长 1400B、匹配模式 1（按端口号）、波特率分频 1085（115200bps）、
             发送帧间间隔 512000（4.096ms @125M，DEC-11/31/32/33）。
-            */
+    */
             reg_file[C_IDX_MODE] <= 32'd1; // 复位默认标准网关（DEC-19）
             for (init_i = 0; init_i < C_CAN_PORT; init_i = init_i + 1) begin
                 reg_file[C_IDX_CAN_BASE + init_i * 18 + 1] <= 32'd1; // CAN 匹配模式默认按端口号
@@ -643,7 +654,7 @@ module reg_ctrl #(
                 if (!addr_valid || (axi_req_rw && addr_readonly)) begin
                     resp_err_reg <= 1'b1; // 非法访问返回 SLVERR
                 end else if (axi_req_rw == 1'b0 && tbl_field_sel != 8'd0 &&
-                             axi_req_addr[12:8] == 5'd1) begin
+                                axi_req_addr[12:8] == 5'd1) begin
                     // 128 项转发表字段读：按当前表项编号索引，各字段按位宽掩码返回
                     case (tbl_field_sel)
                         8'd1:  resp_data_reg <= {16'd0, tbl_dst_mac_hi[fwd_idx]}; // 0x08 目的 MAC 高 1
@@ -662,7 +673,7 @@ module reg_ctrl #(
                         default: resp_err_reg <= 1'b1; // 非法访问返回 SLVERR
                     endcase
                 end else if (axi_req_rw == 1'b1 && tbl_field_sel != 8'd0 &&
-                             axi_req_addr[12:8] == 5'd1) begin
+                                axi_req_addr[12:8] == 5'd1) begin
                     // 128 项转发表字段写：先写表项编号再逐字段写入，最后置表项有效使能
                     case (tbl_field_sel)
                         8'd1:  tbl_dst_mac_hi[fwd_idx][15:0] <= axi_req_wdata[15:0]; // 0x08 目的 MAC

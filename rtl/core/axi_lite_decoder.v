@@ -1,170 +1,150 @@
 /*
 =============================================================================
 文件名    : axi_lite_decoder.v
-文件说明  : A1 网关 AXI4-Lite 顶层地址解码器，由 rtl/top/gateway_top.v 例化；
+文件说明  : A1 网关 AXI4-Lite 高位片选解码器，由 rtl/top/gateway_top.v 例化；
             对应《寄存器手册》v5.0 §一、§九（DEC-36/DEC-41/DEC-42）
-功能      : 将软件单一基地址 0x4000_0000 的访问分发到用户表窗口与 UART IP 窗口，
-            未定义地址及本阶段未实现的 CAN IP 窗口返回 SLVERR
+功能      : 按 32bit 绝对地址高位片选用户表窗口与 UART IP 窗口，向下游输出
+            单套 AXI 总线与 2bit 片选 m_sel；未定义地址返回 SLVERR
 创建日期  : 2026-12-24 21:00
-最后修改  : 2026-12-24 21:00
+最后修改  : 2026-12-25 16:10
 语言      : Verilog-2005
-版本      : v1.0
+版本      : v2.0
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
-v1.0  2026-12-24 21:00  lindt  创建，按《寄存器手册》v5.0 实现 1→2 地址解码与 SLVERR
+v1.0  2026-12-24 21:00  lindt  创建，按《寄存器手册》v5.0 实现 m0/m1 双下游接口
+v2.0  2026-12-25 16:10  lindt  PRB-035 按用户口径改为按地址高位片选 + 单套下游 AXI
+                              总线，从机按 m_sel 门控响应，解码器集中合并响应与 SLVERR
 =============================================================================
 */
 /*
-【模块设计说明】
-1. 窗口划分（绝对地址 = 0x4000_0000 + 偏移，DEC-41）：
-   从口 0（用户表窗口）为 0x4000_0000 ~ 0x4000_11FF，低 12 位地址直送 reg_ctrl.v；
-   从口 1（UART IP 窗口）为 0x4002_4000 ~ 0x4002_BFFF，每串口 4KB，低 12 位地址
-   以 15bit 地址直送 rtl/uart/src/uart_ip_reg_array.v，由其 [14:12] 片选 8 个老串口 IP 寄存器从接口；
-   CAN FD IP 窗口 0x4000_4000 ~ 0x4002_3FFF 按用户要求本阶段不实现，返回 SLVERR；
-   其余全部未定义地址返回 SLVERR，符合《寄存器手册》§九。
-2. 事务串行化：AXI4-Lite 读写按单拍事务处理，用状态机锁存本次事务的选路结果，
-   保证响应通道 b/r 滞后于地址通道时仍能正确路由到发起事务的从口。
-3. 握手约定：主从均为单拍 AW/W 同拍握手、无 outstanding 事务；两个从口都直接
-   使用绝对地址低 13 位（用户表窗口覆盖到 0x11FF），不做地址减法，组合选路面积与时序开销最小。
-4. 本模块不跨时钟域：主从接口同在 s_axi_aclk（100M）域，寄存器控制侧的
-   100M 与 125M 间 CDC 由 reg_ctrl.v 内部完成，避免解码器引入额外同步级数。
+=============================================================================
+模块设计说明（为什么这样实现）
+1. 单总线口径（PRB-035）：软件侧只有一路 AXI4-Lite，下游同样只用一套 AXI
+   请求总线（32bit 绝对地址 + 保护属性 + 读写数据与握手），另加 2bit 片选
+   m_sel 指明当前事务归属哪个从机：1=用户表 reg_ctrl.v，2=UART IP 窗口
+   uart_ip_reg_array.v，0=未命中任何窗口。
+2. 高位片选：aw_sel/ar_sel 直接按 32bit 绝对地址范围比较得出，不依赖地址
+   低位减法；用户表窗口 0x4000_0000~0x4000_11FF，UART IP 窗口
+   0x4002_4000~0x4002_BFFF，CAN FD IP 窗口 0x4000_4000~0x4002_3FFF
+   本阶段未实现返回 SLVERR（DEC-41/42）。
+3. 片选锁存：AXI 允许地址握手后主机在下一拍改变 awaddr/araddr，而响应通道
+   落后于地址握手，因此必须在握手拍锁存 wr_sel/rd_sel；m_sel 在响应拍输出
+   锁存值，从机的 ready/valid 门控与解码器响应合并均使用同一锁存片选。
+4. 响应合并：两个从机共享同一套下游请求总线，但各自独立驱动 ready/valid/
+   resp/data 回传线（s0 与 s1 两组回传信号），由解码器按 m_sel 选择回传主机；
+   未命中时解码器直接给出 ready 与 SLVERR，不把总线交给从机，避免多驱动冲突。
+5. 事务串行化：IDLE 拍完成地址/数据握手，WRITE_RESP/READ_RESP 拍等待响应
+   握手后才回到 IDLE，期间主机侧 ready 为 0，保证无 outstanding 事务。
+6. 本模块不跨时钟域：主从接口同在 s_axi_aclk（100M）域，reg_ctrl.v 内部
+   完成 100M 与 125M 间 CDC，解码器不引入额外同步级数。
+=============================================================================
 */
 /*
-【地址窗口译码规则（绝对地址按《寄存器手册》v5.0 §一）】
-  0x4000_0000 ~ 0x4000_11FF  -> 从口 0（reg_ctrl.v，用户拟定寄存器表）
+【地址窗口片选规则（绝对地址按《寄存器手册》v5.0 §一）】
+  0x4000_0000 ~ 0x4000_11FF  -> 片选 1（reg_ctrl.v，用户拟定寄存器表）
     含本机信息 0x0000~0x005C、标准网关转发表 0x0100~0x013C、
     中继转发表 0x0150~0x018C、CAN 通道表 0x0200~0x09FF、
     UART 通道表 0x0A00~0x11FF（详见《寄存器手册》§二~§六、§八）。
   0x4000_1200 ~ 0x4000_3FFF  -> SLVERR（16KB 对齐空隙，未定义保留区）
   0x4000_4000 ~ 0x4002_3FFF  -> SLVERR（CAN FD IP 8 设备窗口，本阶段按用户
-    要求先不做；后续按 DEC-41/42 扩充为从口 2，窗口内偏移即 CAN 源码字节偏移）
-  0x4002_4000 ~ 0x4002_BFFF  -> 从口 1（uart_ip_reg_array.v，8 个 UART IP 窗口）
-    每串口 4KB，片选由绝对地址 [14:12] 决定，[11:0] 为窗口内偏移，窗口内 [6:2] 选 32 个 32bit 寄存器，
-    与老串口源码 axi_eth2uart_reg.v 的 C_S_AXI_ADDR_WIDTH=7 保持一致。
+    要求先不做；后续按 DEC-41/42 扩充片选 3 即可复用同一套单总线）
+  0x4002_4000 ~ 0x4002_BFFF  -> 片选 2（uart_ip_reg_array.v，8 个 UART IP 窗口）
+    每串口 4KB，片选 2 内部按绝对地址 [14:12] 选 8 个老串口 IP 寄存器从接口，
+    窗口内 [6:2] 选 32 个 32bit 寄存器，与 axi_eth2uart_reg.v 保持一致。
   其余全部地址              -> SLVERR（2'b10），读数据返回 32'd0。
 */
-/*
-【单拍握手与选路锁存说明】
-  IDLE 拍：aw_sel/ar_sel 由当前主机地址组合算出；仅命中从口时才把从机 ready
-  回传主机，未命中时直接给出 ready 并在响应拍返回 SLVERR，主机不会被挂起。
-  写事务在 awvalid/awready/wvalid/wready 同拍成立时锁存 wr_sel 并转入
-  WRITE_RESP；由于从机 bvalid 比 AW/W 握手滞后一拍，锁存 wr_sel 才能保证
-  b 通道仍路由到本次事务的从口，不会因主机下一拍改地址而串通道。
-  读事务在 arvalid/arready 成立时锁存 rd_sel 并转入 READ_RESP；从机在下一拍
-  输出 rvalid/rdata/rresp，解码器按 rd_sel 原样回传并在 rready 握手后回 IDLE。
-  读写事务串行为之，同一时刻仅有一个从口占用总线；软件配置总线为低频访问，
-  串行化对吞吐无影响，且省去跨从口仲裁与重叠响应合并逻辑。
-*/
-/*
-【参数说明】
-  四个窗口边界参数均取《寄存器手册》v5.0 中的绝对地址，供顶层按同一基地址统一例化；
-  用户表窗口上界 0x4000_11FF 对应 8 路串口通道表最后一字 0x4000_114C 之后的 4KB 对齐余量。
-  UART IP 窗口 4KB 步长与老串口 IP 的 7 位内部字节地址宽度匹配，无需地址重映射。
-*/
+`timescale 1ns / 1ps
+
 module axi_lite_decoder #(
-    parameter [31:0] C_USER_WIN_BASE = 32'h4000_0000,
-    parameter [31:0] C_USER_WIN_END  = 32'h4000_11FF,
-    parameter [31:0] C_UART_WIN_BASE = 32'h4002_4000,
-    parameter [31:0] C_UART_WIN_END  = 32'h4002_BFFF
+    parameter [31:0] C_USER_WIN_BASE = 32'h4000_0000,  // 用户表窗口起始绝对地址
+    parameter [31:0] C_USER_WIN_END  = 32'h4000_11FF,  // 用户表窗口末地址
+    parameter [31:0] C_UART_WIN_BASE = 32'h4002_4000,  // UART IP 窗口起始绝对地址
+    parameter [31:0] C_UART_WIN_END  = 32'h4002_BFFF   // UART IP 窗口末地址
     )(
-    input  wire                 s_axi_aclk,
-    input  wire                 s_axi_aresetn,
+    input  wire         s_axi_aclk,       // AXI 配置时钟 100M
+    input  wire         s_axi_aresetn,    // AXI 域低有效复位
     /*
-    主设备写通道：AW 与 W 同拍握手后锁存选路，B 通道按锁存结果回传 OKAY 或 SLVERR。
-    32bit 字节地址 high 20 位用于窗口片选，低 12 位作为窗口内偏移直送选中从口。
+    主机侧唯一一路 AXI4-Lite 从接口：32bit 字节地址与 32bit 数据。
     */
-    input  wire  [31:0]         s_axi_awaddr,
-    input  wire  [2:0]          s_axi_awprot,
-    input  wire                 s_axi_awvalid,
-    output wire                 s_axi_awready,
-    input  wire  [31:0]         s_axi_wdata,
-    input  wire  [3:0]          s_axi_wstrb,
-    input  wire                 s_axi_wvalid,
-    output wire                 s_axi_wready,
-    output wire  [1:0]          s_axi_bresp,
-    output wire                 s_axi_bvalid,
-    input  wire                 s_axi_bready,
+    input  wire [31:0]  s_axi_awaddr,     // 主机写地址（绝对地址）
+    input  wire [2:0]   s_axi_awprot,     // 主机写保护属性
+    input  wire         s_axi_awvalid,    // 主机写地址有效
+    output wire         s_axi_awready,    // 主机写地址就绪
+    input  wire [31:0]  s_axi_wdata,      // 主机写数据
+    input  wire [3:0]   s_axi_wstrb,      // 主机写字节选通
+    input  wire         s_axi_wvalid,     // 主机写数据有效
+    output wire         s_axi_wready,     // 主机写数据就绪
+    output wire [1:0]   s_axi_bresp,      // 主机写响应码
+    output wire         s_axi_bvalid,     // 主机写响应有效
+    input  wire         s_axi_bready,     // 主机写响应就绪
+    input  wire [31:0]  s_axi_araddr,     // 主机读地址（绝对地址）
+    input  wire [2:0]   s_axi_arprot,     // 主机读保护属性
+    input  wire         s_axi_arvalid,    // 主机读地址有效
+    output wire         s_axi_arready,    // 主机读地址就绪
+    output wire [31:0]  s_axi_rdata,      // 主机读数据
+    output wire [1:0]   s_axi_rresp,      // 主机读响应码
+    output wire         s_axi_rvalid,     // 主机读数据有效
+    input  wire         s_axi_rready,     // 主机读数据就绪
     /*
-    主设备读通道：AR 握手时锁存选路，R 通道在从机返回后按同一选路回传数据与响应；
-    未命中窗口的读事务直接返回 32'd0 与 SLVERR，读响应时序仍保持一拍有效。
+    下游单套 AXI 请求总线：32bit 绝对地址原样广播，由 m_sel 决定哪个从机响应。
     */
-    input  wire  [31:0]         s_axi_araddr,
-    input  wire  [2:0]          s_axi_arprot,
-    input  wire                 s_axi_arvalid,
-    output wire                 s_axi_arready,
-    output wire  [31:0]         s_axi_rdata,
-    output wire  [1:0]          s_axi_rresp,
-    output wire                 s_axi_rvalid,
-    input  wire                 s_axi_rready,
+    output wire [31:0]  m_awaddr,         // 下游写地址（32bit 绝对地址）
+    output wire [2:0]   m_awprot,         // 下游写保护属性
+    output wire         m_awvalid,        // 下游写地址有效
+    output wire [31:0]  m_wdata,          // 下游写数据
+    output wire [3:0]   m_wstrb,          // 下游写字节选通
+    output wire         m_wvalid,         // 下游写数据有效
+    output wire         m_bready,         // 下游写响应就绪
+    output wire [31:0]  m_araddr,         // 下游读地址（32bit 绝对地址）
+    output wire [2:0]   m_arprot,         // 下游读保护属性
+    output wire         m_arvalid,        // 下游读地址有效
+    output wire         m_rready,         // 下游读数据就绪
+    output wire [1:0]   m_sel,            // 高位片选 0=错误 1=用户表 2=UART IP
     /*
-    从口 0（用户表寄存器控制模块 reg_ctrl.v）：13bit 窗口内字节地址，32bit 数据，
-    4bit 字节选通。本模块只做地址高位置选与信号直通，不改写低 13 位地址内容。
+    从机 0（用户表 reg_ctrl.v）响应回传：仅在 m_sel=1 时有效。
     */
-    output wire  [12:0]         m0_awaddr,
-    output wire  [2:0]          m0_awprot,
-    output wire                 m0_awvalid,
-    input  wire                 m0_awready,
-    output wire  [31:0]         m0_wdata,
-    output wire  [3:0]          m0_wstrb,
-    output wire                 m0_wvalid,
-    input  wire                 m0_wready,
-    input  wire  [1:0]          m0_bresp,
-    input  wire                 m0_bvalid,
-    output wire                 m0_bready,
-    output wire  [12:0]         m0_araddr,
-    output wire  [2:0]          m0_arprot,
-    output wire                 m0_arvalid,
-    input  wire                 m0_arready,
-    input  wire  [31:0]         m0_rdata,
-    input  wire  [1:0]          m0_rresp,
-    input  wire                 m0_rvalid,
-    output wire                 m0_rready,
+    input  wire         s0_awready,       // 从机 0 写地址就绪
+    input  wire         s0_wready,        // 从机 0 写数据就绪
+    input  wire [1:0]   s0_bresp,         // 从机 0 写响应码
+    input  wire         s0_bvalid,        // 从机 0 写响应有效
+    input  wire         s0_arready,       // 从机 0 读地址就绪
+    input  wire [31:0]  s0_rdata,         // 从机 0 读数据
+    input  wire [1:0]   s0_rresp,         // 从机 0 读响应码
+    input  wire         s0_rvalid,        // 从机 0 读数据有效
     /*
-    从口 1（UART IP 8 路寄存器窗口 uart_ip_reg_array.v）：15bit 窗口地址（3bit 设备片选加 12bit 窗口内偏移），
-    便于后续扩展 CAN FD IP 窗口时直接复用同一套解码状态机与选路编码。
+    从机 1（UART IP 窗口 uart_ip_reg_array.v）响应回传：仅在 m_sel=2 时有效。
     */
-    output wire  [14:0]         m1_awaddr,
-    output wire  [2:0]          m1_awprot,
-    output wire                 m1_awvalid,
-    input  wire                 m1_awready,
-    output wire  [31:0]         m1_wdata,
-    output wire  [3:0]          m1_wstrb,
-    output wire                 m1_wvalid,
-    input  wire                 m1_wready,
-    input  wire  [1:0]          m1_bresp,
-    input  wire                 m1_bvalid,
-    output wire                 m1_bready,
-    output wire  [14:0]         m1_araddr,
-    output wire  [2:0]          m1_arprot,
-    output wire                 m1_arvalid,
-    input  wire                 m1_arready,
-    input  wire  [31:0]         m1_rdata,
-    input  wire  [1:0]          m1_rresp,
-    input  wire                 m1_rvalid,
-    output wire                 m1_rready
+    input  wire         s1_awready,       // 从机 1 写地址就绪
+    input  wire         s1_wready,        // 从机 1 写数据就绪
+    input  wire [1:0]   s1_bresp,         // 从机 1 写响应码
+    input  wire         s1_bvalid,        // 从机 1 写响应有效
+    input  wire         s1_arready,       // 从机 1 读地址就绪
+    input  wire [31:0]  s1_rdata,         // 从机 1 读数据
+    input  wire [1:0]   s1_rresp,         // 从机 1 读响应码
+    input  wire         s1_rvalid         // 从机 1 读数据有效
     );
 
     //-------------------------------------------------------------------------
-    // 1. 选路编码与状态编码
+    // 1. 片选编码与状态编码
     //-------------------------------------------------------------------------
-    localparam [1:0] C_SEL_ERROR = 2'd0;
-    localparam [1:0] C_SEL_USER  = 2'd1;
-    localparam [1:0] C_SEL_UART  = 2'd2;
+    localparam [1:0] C_SEL_ERROR = 2'd0;                  // 未命中任何窗口
+    localparam [1:0] C_SEL_USER  = 2'd1;                  // 用户表寄存器窗口
+    localparam [1:0] C_SEL_UART  = 2'd2;                  // UART IP 寄存器窗口
 
-    localparam [1:0] AXI_DEC_STATE_IDLE       = 2'd0;
-    localparam [1:0] AXI_DEC_STATE_WRITE_RESP = 2'd1;
-    localparam [1:0] AXI_DEC_STATE_READ_RESP  = 2'd2;
+    localparam [1:0] AXI_DEC_STATE_IDLE       = 2'd0;     // 空闲，可接收新事务
+    localparam [1:0] AXI_DEC_STATE_WRITE_RESP = 2'd1;     // 等待写响应握手
+    localparam [1:0] AXI_DEC_STATE_READ_RESP  = 2'd2;     // 等待读响应握手
 
     //-------------------------------------------------------------------------
-    // 2. 组合选路与内部锁存
+    // 2. 地址高位组合片选与片选锁存
     //-------------------------------------------------------------------------
     /*
-    地址落在用户表窗口时选从口 0，落在 UART IP 窗口时选从口 1；
-    CAN IP 窗口及保留区返回 C_SEL_ERROR，由本模块直接产生 SLVERR 响应。
+    按 32bit 绝对地址窗口比较直接得出片选；握手拍锁存 wr_sel/rd_sel，
+    避免响应拍主机改写地址导致片选漂移。m_sel 在响应拍固定为锁存值。
     */
-    wire [1:0] aw_sel;
-    wire [1:0] ar_sel;
+    wire [1:0] aw_sel;  // 写地址高位片选结果
+    wire [1:0] ar_sel;  // 读地址高位片选结果
 
     assign aw_sel = (s_axi_awaddr >= C_USER_WIN_BASE && s_axi_awaddr <= C_USER_WIN_END) ?
                     C_SEL_USER :
@@ -175,17 +155,14 @@ module axi_lite_decoder #(
                     (s_axi_araddr >= C_UART_WIN_BASE && s_axi_araddr <= C_UART_WIN_END) ?
                     C_SEL_UART : C_SEL_ERROR;
 
-    reg  [1:0] dec_state;
-    reg  [1:0] wr_sel;
-    reg  [1:0] rd_sel;
+    reg [1:0] dec_state;  // 解码器事务状态寄存器
+    reg [1:0] wr_sel;     // 锁存的写事务片选
+    reg [1:0] rd_sel;     // 锁存的读事务片选
 
-    //-------------------------------------------------------------------------
-    // 3. 事务选路状态机
-    //-------------------------------------------------------------------------
-    /*
-    IDLE 拍完成地址/数据握手并锁存选路，WRITE_RESP/READ_RESP 拍等待从机响应
-    并回送主机；错误选路无需等待从机，直接在本拍给出 SLVERR 完成响应。
-    */
+    assign m_sel = (dec_state == AXI_DEC_STATE_WRITE_RESP) ? wr_sel :
+                    (dec_state == AXI_DEC_STATE_READ_RESP)  ? rd_sel :
+                    (aw_sel != C_SEL_ERROR) ? aw_sel : ar_sel;
+
     always @(posedge s_axi_aclk or negedge s_axi_aresetn) begin
         if (!s_axi_aresetn) begin
             dec_state <= AXI_DEC_STATE_IDLE;
@@ -220,84 +197,60 @@ module axi_lite_decoder #(
     end
 
     //-------------------------------------------------------------------------
-    // 4. 主机侧握手与响应生成
+    // 3. 下游单套请求总线透传
     //-------------------------------------------------------------------------
     /*
-    从口 0/1 的 ready 仅在 IDLE 且选路命中时回传给主机；未命中时主机写/读地址
-    立即握手成功，响应通道返回 SLVERR，避免挂起 AXI 主设备。
-    AWPROT/ARPROT 原样透传，供后续按安全访问属性扩展权限检查；本阶段软件配置
-    总线仅使用特权安全访问，从机不校验 prot 位，避免拦断合法配置事务。
-    响应通道采用组合选路而非寄存转发，使从机 bvalid/rvalid 到主机仅经过一级
-    MUX，减少一拍延迟；wr_sel/rd_sel 已在地址握手拍锁存，组合选路不会产生毛刺
-    传播到已握手事务的响应数据。
-    SLVERR 写事务不需要从机 bready，读事务不需要从机 rready，因此错误路径与
-    从机状态完全解耦，即使后续某从口暂未实现也能独立返回错误响应。
+    仅命中合法窗口且处于 IDLE 时向下游发出 valid；错误窗口事务由解码器
+    自行吸收并返回 SLVERR，不打扰下游从机。
+    下面的 valid/ready 条件表达式均按 4 空格缩进续行，符合 §4.1 排版要求。
     */
+    assign m_awaddr  = s_axi_awaddr;
+    assign m_awprot  = s_axi_awprot;
+    assign m_awvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
+                        (aw_sel != C_SEL_ERROR) && s_axi_awvalid;
+    assign m_wdata   = s_axi_wdata;
+    assign m_wstrb   = s_axi_wstrb;
+    assign m_wvalid  = (dec_state == AXI_DEC_STATE_IDLE) &&
+                        (aw_sel != C_SEL_ERROR) && s_axi_wvalid;
+    assign m_bready  = (dec_state == AXI_DEC_STATE_WRITE_RESP) &&
+                        (wr_sel != C_SEL_ERROR) && s_axi_bready;
+    assign m_araddr  = s_axi_araddr;
+    assign m_arprot  = s_axi_arprot;
+    assign m_arvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
+                        (ar_sel != C_SEL_ERROR) && s_axi_arvalid;
+    assign m_rready  = (dec_state == AXI_DEC_STATE_READ_RESP) &&
+                        (rd_sel != C_SEL_ERROR) && s_axi_rready;
+
+    //-------------------------------------------------------------------------
+    // 4. 主机侧握手与响应合并
+    //-------------------------------------------------------------------------
+    /*
+    按锁存片选从 s0 与 s1 两组回传信号中选出当前事务的响应；未命中窗口时
+    由本模块直接给出 ready 与 SLVERR（2'b10）及读数据 32'd0，主机不会挂起。
+    中间 wire 显式拆分优先级选择，避免单行超过 §4.1 的 100 列上限。
+    */
+    wire aw_ready_sel = (aw_sel == C_SEL_USER) ? s0_awready : s1_awready;
+    wire w_ready_sel  = (aw_sel == C_SEL_USER) ? s0_wready  : s1_wready;
+    wire ar_ready_sel = (ar_sel == C_SEL_USER) ? s0_arready : s1_arready;
+    wire b_valid_sel  = (wr_sel == C_SEL_USER) ? s0_bvalid  : s1_bvalid;
+    wire b_resp_sel   = (wr_sel == C_SEL_USER) ? s0_bresp   : s1_bresp;
+    wire r_valid_sel  = (rd_sel == C_SEL_USER) ? s0_rvalid  : s1_rvalid;
+    wire r_resp_sel   = (rd_sel == C_SEL_USER) ? s0_rresp   : s1_rresp;
+    wire [31:0] r_data_sel = (rd_sel == C_SEL_USER) ? s0_rdata :
+                                (rd_sel == C_SEL_UART) ? s1_rdata : 32'd0;
+
     assign s_axi_awready = (dec_state != AXI_DEC_STATE_IDLE) ? 1'b0 :
-                            (aw_sel == C_SEL_ERROR) ? 1'b1 :
-                            (aw_sel == C_SEL_USER) ? m0_awready : m1_awready;
+                            (aw_sel == C_SEL_ERROR) ? 1'b1 : aw_ready_sel;
     assign s_axi_wready  = (dec_state != AXI_DEC_STATE_IDLE) ? 1'b0 :
-                            (aw_sel == C_SEL_ERROR) ? 1'b1 :
-                            (aw_sel == C_SEL_USER) ? m0_wready : m1_wready;
+                            (aw_sel == C_SEL_ERROR) ? 1'b1 : w_ready_sel;
     assign s_axi_arready = (dec_state != AXI_DEC_STATE_IDLE) ? 1'b0 :
-                            (ar_sel == C_SEL_ERROR) ? 1'b1 :
-                            (ar_sel == C_SEL_USER) ? m0_arready : m1_arready;
-
-    assign s_axi_bvalid = (dec_state != AXI_DEC_STATE_WRITE_RESP) ? 1'b0 :
-                            (wr_sel == C_SEL_ERROR) ? 1'b1 :
-                            (wr_sel == C_SEL_USER) ? m0_bvalid : m1_bvalid;
-    assign s_axi_bresp  = (wr_sel == C_SEL_ERROR) ? 2'b10 :
-                            (wr_sel == C_SEL_USER) ? m0_bresp : m1_bresp;
-
-    assign s_axi_rvalid = (dec_state != AXI_DEC_STATE_READ_RESP) ? 1'b0 :
-                            (rd_sel == C_SEL_ERROR) ? 1'b1 :
-                            (rd_sel == C_SEL_USER) ? m0_rvalid : m1_rvalid;
-    assign s_axi_rresp  = (rd_sel == C_SEL_ERROR) ? 2'b10 :
-                            (rd_sel == C_SEL_USER) ? m0_rresp : m1_rresp;
-    assign s_axi_rdata  = (rd_sel == C_SEL_ERROR) ? 32'd0 :
-                            (rd_sel == C_SEL_USER) ? m0_rdata : m1_rdata;
-
-    //-------------------------------------------------------------------------
-    // 5. 从机侧信号直通
-    //-------------------------------------------------------------------------
-    /*
-    地址低 12 位在两个窗口内均为窗口内偏移，无需重映射；
-    非选中从机的 valid 恒为 0，其 ready 不被主机采纳。
-    从口 0/1 的 awprot 与 arprot 直接来自主机同名信号，与地址同拍有效，
-    不参与选路判定，保证两个从口看到的保护属性与软件下发值完全一致。
-    */
-    assign m0_awaddr  = s_axi_awaddr[12:0];
-    assign m0_awprot  = s_axi_awprot;
-    assign m0_awvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (aw_sel == C_SEL_USER) && s_axi_awvalid;
-    assign m0_wdata   = s_axi_wdata;
-    assign m0_wstrb   = s_axi_wstrb;
-    assign m0_wvalid  = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (aw_sel == C_SEL_USER) && s_axi_wvalid;
-    assign m0_bready  = (dec_state == AXI_DEC_STATE_WRITE_RESP) &&
-                        (wr_sel == C_SEL_USER) && s_axi_bready;
-    assign m0_araddr  = s_axi_araddr[12:0];
-    assign m0_arprot  = s_axi_arprot;
-    assign m0_arvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (ar_sel == C_SEL_USER) && s_axi_arvalid;
-    assign m0_rready  = (dec_state == AXI_DEC_STATE_READ_RESP) &&
-                        (rd_sel == C_SEL_USER) && s_axi_rready;
-
-    assign m1_awaddr  = s_axi_awaddr[14:0];
-    assign m1_awprot  = s_axi_awprot;
-    assign m1_awvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (aw_sel == C_SEL_UART) && s_axi_awvalid;
-    assign m1_wdata   = s_axi_wdata;
-    assign m1_wstrb   = s_axi_wstrb;
-    assign m1_wvalid  = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (aw_sel == C_SEL_UART) && s_axi_wvalid;
-    assign m1_bready  = (dec_state == AXI_DEC_STATE_WRITE_RESP) &&
-                        (wr_sel == C_SEL_UART) && s_axi_bready;
-    assign m1_araddr  = s_axi_araddr[14:0];
-    assign m1_arprot  = s_axi_arprot;
-    assign m1_arvalid = (dec_state == AXI_DEC_STATE_IDLE) &&
-                        (ar_sel == C_SEL_UART) && s_axi_arvalid;
-    assign m1_rready  = (dec_state == AXI_DEC_STATE_READ_RESP) &&
-                        (rd_sel == C_SEL_UART) && s_axi_rready;
+                            (ar_sel == C_SEL_ERROR) ? 1'b1 : ar_ready_sel;
+    assign s_axi_bvalid  = (dec_state != AXI_DEC_STATE_WRITE_RESP) ? 1'b0 :
+                            (wr_sel == C_SEL_ERROR) ? 1'b1 : b_valid_sel;
+    assign s_axi_bresp   = (wr_sel == C_SEL_ERROR) ? 2'b10 : b_resp_sel;
+    assign s_axi_rvalid  = (dec_state != AXI_DEC_STATE_READ_RESP) ? 1'b0 :
+                            (rd_sel == C_SEL_ERROR) ? 1'b1 : r_valid_sel;
+    assign s_axi_rdata   = r_data_sel;
+    assign s_axi_rresp   = (rd_sel == C_SEL_ERROR) ? 2'b10 : r_resp_sel;
 
 endmodule

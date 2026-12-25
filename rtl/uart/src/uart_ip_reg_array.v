@@ -7,9 +7,9 @@
 功能      : 将 0x4002_4000 + i*0x1000（i=0..7）窗口访问分发到 8 个老串口 IP
             寄存器从接口 axi_eth2uart_reg.v，并汇总输出各串口配置向量
 创建日期  : 2026-12-24 22:00
-最后修改  : 2026-12-25 15:30
+最后修改  : 2026-12-25 16:10
 语言      : Verilog-2005
-版本      : v1.1
+版本      : v1.2
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
@@ -17,14 +17,17 @@ v1.0  2026-12-24 22:00  lindt  创建，按《寄存器手册》v5.0 实现 8 路 UART IP
                               窗口片选、AXI4-Lite 响应合并与老 IP 配置总线汇总
 v1.1  2026-12-25 15:30  lindt  PRB-033 由 rtl/core/ 迁入 rtl/uart/src/，
                               模块名与接口语义不变，仅归位 UART 子系统专属目录
+v1.2  2026-12-25 16:10  lindt  PRB-035 改为共享单套 32bit 绝对地址 AXI 总线，
+                                新增 s_axi_sel 片选门控，内部减窗口基地址译码
 =============================================================================
 */
 /*
 【模块设计说明】
-1. 窗口口径：8 个 UART IP 窗口绝对地址为 0x4002_4000 + i*0x1000，每设备 4KB。
-   顶层 axi_lite_decoder.v 送入 15bit 窗口内地址，其中 [14:12] 片选串口 1~8，
-   [11:0] 为设备内偏移；老串口 IP 的 C_S_AXI_ADDR_WIDTH=7，取 [6:0] 送入
-   axi_eth2uart_reg.v，窗口内 [11:7] 保留不参与译码（保留老 IP 行为）。
+1. 窗口口径（PRB-035）：8 个 UART IP 窗口绝对地址为 0x4002_4000 + i*0x1000，
+    每设备 4KB。本模块与用户表 reg_ctrl.v 共享单套 32bit 绝对地址 AXI 总线，
+    仅在 s_axi_sel=2 时响应；内部减 0x4002_4000 得 15bit 窗口内地址，其中
+    [14:12] 片选串口 1~8，[6:0] 送入老串口 IP 寄存器从接口 axi_eth2uart_reg.v，
+    窗口内 [11:7] 保留不参与译码（保留老 IP 行为）。
 2. 响应路由：AXI4-Lite 写/读事务按单拍串行处理，地址握手拍锁存 wr_ch/rd_ch，
    避免 b/r 通道滞后一拍时因主机下一拍改地址而串通道；所有 8 路从机共享同一
    100M 时钟 s_axi_aclk，无跨时钟域问题。
@@ -40,10 +43,12 @@ module uart_ip_reg_array #(
     )(
     input  wire                 s_axi_aclk,     // AXI 配置时钟 100M
     input  wire                 s_axi_aresetn,  // AXI 域低有效复位
+    input  wire  [1:0]          s_axi_sel,      // 高位片选，2=UART IP 窗口才响应
     /*
-    从顶层解码器送入的 15bit 窗口内地址：[14:12] 片选 8 个串口，[11:0] 设备内偏移。
+        PRB-035 单总线口径：与用户表模块共享 32bit 绝对地址，内部减窗口基地址
+        0x4002_4000 得到 15bit 窗口地址：[14:12] 片选 8 个串口，[11:0] 设备内偏移。
     */
-    input  wire  [14:0]         s_axi_awaddr,   // 15bit 窗口地址，[14:12] 片选
+    input  wire  [31:0]         s_axi_awaddr,   // 32bit 绝对写地址
     input  wire  [2:0]          s_axi_awprot,   // 写保护属性透传
     input  wire                 s_axi_awvalid,  // 写地址有效
     output wire                 s_axi_awready,  // 写地址就绪
@@ -54,7 +59,7 @@ module uart_ip_reg_array #(
     output wire  [1:0]          s_axi_bresp,    // 写响应 OKAY/SLVERR
     output wire                 s_axi_bvalid,   // 写响应有效
     input  wire                 s_axi_bready,   // 主机写响应就绪
-    input  wire  [14:0]         s_axi_araddr,   // 15bit 窗口地址，[14:12] 片选
+    input  wire  [31:0]         s_axi_araddr,   // 32bit 绝对读地址
     input  wire  [2:0]          s_axi_arprot,   // 读保护属性透传
     input  wire                 s_axi_arvalid,  // 读地址有效
     output wire                 s_axi_arready,  // 读地址就绪
@@ -88,8 +93,15 @@ module uart_ip_reg_array #(
     localparam [1:0] UART_WIN_STATE_WRITE_RESP = 2'd1;  // 等待从机写响应
     localparam [1:0] UART_WIN_STATE_READ_RESP  = 2'd2;  // 等待从机读响应
 
-    wire [2:0] aw_ch = s_axi_awaddr[14:12];  // 写地址高 3 位片选串口
-    wire [2:0] ar_ch = s_axi_araddr[14:12];  // 读地址高 3 位片选串口
+    /*
+        绝对地址减窗口基地址 0x4002_4000，得到 15bit 窗口内地址；
+        [14:12] 片选 8 个串口，[6:0] 转发给老串口 IP 寄存器从接口。
+    */
+    wire [14:0] aw_win = s_axi_awaddr - 32'h4002_4000;  // 写窗口内地址
+    wire [14:0] ar_win = s_axi_araddr - 32'h4002_4000;  // 读窗口内地址
+    wire [2:0]  aw_ch  = aw_win[14:12];                 // 写地址高 3 位片选串口
+    wire [2:0]  ar_ch  = ar_win[14:12];                 // 读地址高 3 位片选串口
+    wire        sel_uart = (s_axi_sel == 2'd2);         // 本窗口被片选
 
     reg  [1:0] win_state;  // 窗口事务状态寄存器
     reg  [2:0] wr_ch;      // 锁存的写事务通道号
@@ -161,14 +173,20 @@ module uart_ip_reg_array #(
     //-------------------------------------------------------------------------
     // 4. 主机侧响应合并
     //-------------------------------------------------------------------------
-    assign s_axi_awready = m_awready[aw_ch];                                                   // 按当
-    assign s_axi_wready  = m_wready[aw_ch];                                                    // 按当
-    assign s_axi_arready = m_arready[ar_ch];                                                   // 按当
-    assign s_axi_bvalid  = (win_state == UART_WIN_STATE_WRITE_RESP) ? m_bvalid[wr_ch] : 1'b0;  // 仅写
-    assign s_axi_bresp   = m_bresp[wr_ch*2 +: 2];                                              // 按锁
-    assign s_axi_rvalid  = (win_state == UART_WIN_STATE_READ_RESP) ? m_rvalid[rd_ch] : 1'b0;   // 仅读
-    assign s_axi_rdata   = m_rdata[rd_ch*32 +: 32];                                            // 按锁
-    assign s_axi_rresp   = m_rresp[rd_ch*2 +: 2];                                              // 按锁
+    /*
+        PRB-035 单总线片选门控：仅当 s_axi_sel=2 时本窗口从机驱动握手与响应，
+        其余片选下输出 0，与用户表 reg_ctrl.v 共享下游总线而不冲突。
+    */
+    assign s_axi_awready = sel_uart && m_awready[aw_ch];
+    assign s_axi_wready  = sel_uart && m_wready[aw_ch];
+    assign s_axi_arready = sel_uart && m_arready[ar_ch];
+    assign s_axi_bvalid  = sel_uart && (win_state == UART_WIN_STATE_WRITE_RESP) &&
+                            m_bvalid[wr_ch];
+    assign s_axi_bresp   = sel_uart ? m_bresp[wr_ch*2 +: 2] : 2'b00;
+    assign s_axi_rvalid  = sel_uart && (win_state == UART_WIN_STATE_READ_RESP) &&
+                            m_rvalid[rd_ch];
+    assign s_axi_rdata   = sel_uart ? m_rdata[rd_ch*32 +: 32] : 32'd0;
+    assign s_axi_rresp   = sel_uart ? m_rresp[rd_ch*2 +: 2] : 2'b00;
 
     //-------------------------------------------------------------------------
     // 5. 逐通道信号分发与 8 个老串口 IP 寄存器从接口例化
@@ -176,11 +194,11 @@ module uart_ip_reg_array #(
     generate
         genvar ch_i;
         for (ch_i = 0; ch_i < C_UART_PORT; ch_i = ch_i + 1) begin : gen_uart_ip
-            /*
+    /*
             仅当前片选通道收到 AXI valid，其余从机 valid 恒 0；
             主机 ready 由 aw_ch/ar_ch 动态索引对应从机回传。
-            */
-            assign m_awaddr[ch_i*7 +: 7]   = s_axi_awaddr[6:0];                     // 老 IP 7bit 地址，
+    */
+            assign m_awaddr[ch_i*7 +: 7]   = aw_win[6:0];                           // 老 IP 7bit 地址，
             assign m_awprot[ch_i*3 +: 3]   = s_axi_awprot;                          // 保护属性逐通道透传
             assign m_awvalid[ch_i]         = (win_state == UART_WIN_STATE_IDLE) &&  // 仅当前片选通道拉高
                                                 (aw_ch == ch_i) && s_axi_awvalid; // 仅当前片选通道拉高
@@ -190,17 +208,17 @@ module uart_ip_reg_array #(
                                                 (aw_ch == ch_i) && s_axi_wvalid; // 仅当前片选通道拉高
             assign m_bready[ch_i]          = (win_state == UART_WIN_STATE_WRITE_RESP) && // 仅写响应通道回传
                                                 (wr_ch == ch_i) && s_axi_bready; // 仅写响应通道回传主机就绪
-            assign m_araddr[ch_i*7 +: 7]   = s_axi_araddr[6:0];                     // 老 IP 7bit 地址，
+            assign m_araddr[ch_i*7 +: 7]   = ar_win[6:0];                           // 老 IP 7bit 地址，
             assign m_arprot[ch_i*3 +: 3]   = s_axi_arprot;                          // 保护属性逐通道透传
             assign m_arvalid[ch_i]         = (win_state == UART_WIN_STATE_IDLE) &&  // 仅当前片选通道拉高
                                                 (ar_ch == ch_i) && s_axi_arvalid; // 仅当前片选通道拉高
             assign m_rready[ch_i]          = (win_state == UART_WIN_STATE_READ_RESP) && // 仅读响应通道回传主
                                                 (rd_ch == ch_i) && s_axi_rready; // 仅读响应通道回传主机就绪
 
-            /*
+    /*
             老串口 IP 寄存器从接口逐通道例化：保留 slv_reg0~slv_reg27 偏移与
             DEC-45 兼容位语义，参数 C_SYNC_MODE 由后续 UART 核心例化时固化。
-            */
+    */
             axi_eth2uart_reg #(
                 .C_S_AXI_DATA_WIDTH (32),
                 .C_S_AXI_ADDR_WIDTH (7)
