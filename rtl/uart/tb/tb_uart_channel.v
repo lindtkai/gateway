@@ -116,7 +116,7 @@ module tb_uart_channel;
      8N1 字节发送任务：起始位 + 8 数据位（低位先发）+ 停止位，
      用于向 §3.14 注入符合异步串口协议的字节流。
     */
-    task uart_send_byte (input [7:0] tx_data); begin
+    task uart_send_byte (input [7:0] tx_data); begin : t_send_byte
         integer bit_i;
         uart_rxd = 1'b0;
         #(CLKS_PER_BAUD * CLK_NS);

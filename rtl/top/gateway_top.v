@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : gateway_top.v
@@ -105,7 +107,7 @@ module gateway_top #(
     output wire  [C_UART_PORT*32-1:0] uart_parity_err_cnt,   // 8 路奇偶校验错误计数
     output wire  [C_UART_PORT*32-1:0] uart_frame_err_cnt,    // 8 路帧错误计数
     output wire  [C_UART_PORT*32-1:0] uart_overrun_err_cnt,  // 8 路溢出错误计数
-    output wire  [C_UART_PORT*32-1:0] uart_break_err_cnt     // 8 路 Break 检测计数
+    output wire  [C_UART_PORT*32-1:0] uart_break_err_cnt,    // 8 路 Break 检测计数
     input  wire  [C_UART_PORT-1:0] uart_rxd,                 // 8 路串口接收引脚
     output wire  [C_UART_PORT-1:0] uart_txd,                 // 8 路串口发送引脚，空闲为高
     output wire  [C_UART_PORT-1:0] uart_tx_enable,           // 8 路发送方向使能，空闲关闭
@@ -264,7 +266,7 @@ module gateway_top #(
     //-------------------------------------------------------------------------
     reg_ctrl #(
         .C_S_AXI_DATA_WIDTH              (32),                  // 32bit 数据宽度
-        .C_S_AXI_ADDR_WIDTH              (13),                  // 窗口内地址宽度
+        .C_S_AXI_ADDR_WIDTH              (32),                  // 32bit 绝对字节地址（PRB-035）
         .C_CAN_PORT                              (C_CAN_PORT),  // 8 路 CAN 通道
         .C_UART_PORT                            (C_UART_PORT),  // 8 路串口通道
         .C_FWD_ENTRY                            (128)           // 128 项转发表

@@ -6,7 +6,7 @@
 
 | 项 | 内容 |
 | --- | --- |
-| 版本 | v1.13 |
+| 版本 | v1.14 |
 | 生效日期 | 2026-11-07 |
 | **语言** | **只允许 Verilog-2005。SystemVerilog 与 VHDL 一律禁止（§1）** |
 | 适用范围 | `rtl/`（含 `rtl/ip/`、`rtl/uart/ip/`、`rtl/lib/`）、`sim/`、`prj/` 下所有以及新增的代码 |
@@ -14,6 +14,7 @@
 
 **修订记录**
 
+- v1.14（2026-12-25，PRB-038）：新增 §16.1「写完即检」强制条款与门禁 12 `prj/script/check_syntax.sh`、一键门禁 `prj/script/check_all.sh`——每写完或修改完任一 `.v`/`.vh` 必须立即自动执行真实编译器语法检查（本机 Vivado 2018.3 `xvlog` + `xelab`），不得积攒到提交前；依据 PRB-037/038 教训，语言/注释率/排版三项门禁全过仍可能存在真实语法错误
 - v1.13（2026-12-25，PRB-032）：§16 门禁 11 `prj/script/check_format.sh` 增加「禁止组合自赋值」与「实例参数/端口列表相邻项必须带逗号」两项检查，防止行尾注释吞掉逗号或 `assign x = x;` 造成无驱动
 
 | 版本 | 日期 | 变更 |
@@ -31,6 +32,8 @@
 | v1.10 | 2026-12-24 | §3.1/§11/§17 强制状态机寄存器与状态编码常量均须含 `state`/`STATE`，编码统一 `<PREFIX>_STATE_<NAME>`；全库 6 个状态机 477 处状态常量改名（PRB-026） |
 | v1.12 | 2026-12-25 | §4.3/§16 门禁 11 增加 `localparam` 行尾 `;` 不得被 `//` 注释吞掉检查；PRB-031 修正全库 40 处参数/状态常量声明语法并新增 11 个 A1 全链路模块 |
 | v1.11 | 2026-12-24 | §16 新增门禁 11 `prj/script/check_format.sh`，把 §4.1/§4.2/§4.3 的缩进、K&R、标点、行宽与行尾注释列对齐做成自动检查；全库 17 个文件过程块缩进与排版系统性整改（PRB-027） |
+| v1.13 | 2026-12-25 | §16 门禁 11 增补「禁止组合自赋值」与「实例参数/端口相邻项逗号」检查（PRB-032） |
+| v1.14 | 2026-12-25 | §16 新增门禁 12 `prj/script/check_syntax.sh` 与 §16.1「写完即检」强制条款、一键门禁 `prj/script/check_all.sh`；Vivado 2018.3 `xvlog` + `xelab` 真实编译展开，所有 `.v` 统一 `` `timescale 1ns / 1ps ``（PRB-038） |
 
 ---
 
@@ -801,7 +804,7 @@ if (baud_cnt == BAUD_DIV - 1) ...
 | # | 门禁 | 命令/手段 | 通过标准 |
 | --- | --- | --- | --- |
 | 1 | 语言/扩展名 | `prj/script/check_lang.sh`（见下） | 无 `.sv`/`.svh`/`.vhd` 文件，无 SV 关键字 |
-| 2 | 编译 | `iverilog -g2005` / 工具 elaborate | 0 error |
+| 2 | 编译 | `prj/script/check_syntax.sh` 自动调用 Vivado `xvlog` + `xelab`（无 Vivado 时回退 `iverilog -g2005` / `verilator --lint-only`） | 0 error；warning 逐条说明 |
 | 3 | Lint | `verilator --lint-only -Wall -Wno-fatal --language 1364-2005` | 0 error；warning 逐条说明 |
 | 4 | Latch 检查 | 综合日志 / lint | 0 个推断 latch |
 | 5 | 位宽检查 | lint `WIDTH` 类告警 | 0 条未说明的位宽告警 |
@@ -811,6 +814,7 @@ if (baud_cnt == BAUD_DIV - 1) ...
 | 9 | 时序 | `report_timing_summary` | WNS ≥ 0，WHS ≥ 0 |
 | 10 | 命名自检 | 人工评审 §3 | 无禁区命名 |
 | 11 | 排版/缩进 | `prj/script/check_format.sh`（见下） | 无 Tab、行尾空格、超 100 列、`)begin`、独立 `begin`、`end`/`else` 分行、标点前填空格、缩进错位、行尾注释列未对齐、`localparam` 行尾 `;` 被 `//` 吞掉 |
+| 12 | 写完即检（自动语法） | `prj/script/check_syntax.sh`（见 §16.1） | 每次写完/修改完立即执行，`xvlog` + `xelab` 0 error；提交前再跑 `prj/script/check_all.sh` 全通过 |
 
 第 1 项的实现（纯 Verilog 的唯一硬性保证——其它门禁都查不出 SV 混入），落盘为 `prj/script/check_lang.sh`：
 
@@ -854,6 +858,22 @@ bash prj/script/check_format.sh [目录...]   # 缺省检查 rtl sim
 
 > 历史教训（PRB-015/020/021/025/027）：此前多次依赖「人工对齐 + 词法指纹」，但过程块内部缩进与 `)begin` 粘连不在注释率/语言门禁覆盖范围内，导致同一类问题反复出现。今后任何 RTL 改动提交前必须同时运行 `check_lang.sh`、`check_comment_ratio.sh` 与 `check_format.sh`，三项全通过方可提交。
 
+### 16.1 写完即检（强制自动化，PRB-038）
+
+**每写完或修改完任一 `.v`/`.vh` 文件，必须立即自动执行一次语法检查，不得先攒着、等全部改完或提交前才检查。** 提交前再运行一次一键门禁 `prj/script/check_all.sh`，四项全通过方可提交。
+
+| 项 | 规则 |
+| --- | --- |
+| 触发时机 | ① 写完/修改完**每一个** `.v`/`.vh` 文件后立即执行；② 每次提交前执行一次全套 |
+| 自动命令 | `"C:\Program Files\Git\bin\bash.exe" prj/script/check_syntax.sh`（单文件改完即时检）或 `prj/script/check_all.sh`（四项门禁一键检） |
+| 编译器定位 | 优先本机 Vivado 2018.3 `D:/software/XILINX/vivado2018/Vivado/2018.3/bin/xvlog`、`xelab`；可用环境变量 `VIVADO_BIN` 覆盖；无 Vivado 时回退 `iverilog -g2005` / `verilator --lint-only`；均缺失时**直接报错退出，不得宣称通过** |
+| 检查范围 | `xvlog` 编译 `rtl/` 与 `sim/` 全部 `.v`（`.vh` 由 `` `include `` 展开，不单独作为编译单元），随后 `xelab work.tb_gateway_top` 静态展开全部层次，捕获语法、类型、参数覆盖、端口连接与 timescale 冲突 |
+| 失败处理 | 任何 `ERROR:` 必须当场修复并复跑至 **0 error**，方可继续写下一个文件或提交；`WARNING:` 按 §16 门禁 5 逐条说明，越界索引与位宽截断须核实是否为有意行为 |
+| 产物隔离 | 编译日志与 `xsim.dir` 统一落在 `out/sim/syntax/`（已 gitignore），不污染工程根目录 |
+| timescale | 所有 `.v` 文件统一在注释头前声明 `` `timescale 1ns / 1ps ``，避免 XSIM `43-4099` 混合 timescale 报错 |
+
+> 历史教训（PRB-037/038）：PRB-037 时语言、注释率、排版三项门禁与自写 token 级静态审查全部 0 错误，但调用 Vivado `xvlog` 后仍暴露出 12 处真实编译期错误（端口列表缺逗号、参数列表多余分号、`genvar` 误置于过程块、`wire`/`reg` 驱动方向颠倒、Verilog 关键字 `buf` 作信号名、声明先使用后定义、游离 `*/`、无名块内声明）及 `xelab` 参数覆盖错误。**静态门禁 ≠ 真实编译通过**，故自 v1.14 起把真实编译器语法检查前移到「每写完/改完立即执行」，不再等到提交前。
+
 ---
 
 
@@ -885,6 +905,8 @@ bash prj/script/check_format.sh [目录...]   # 缺省检查 rtl sim
 - [ ] 文件头四要素齐全：时间（含最后修改）、功能、修改记录、文件说明（§14.1）
 - [ ] 源文件编码为 GB2312（VSCode 右下角确认），无 UTF-8/BOM（§14.4、P-16）
 - [ ] `prj/script/check_format.sh` 通过（缩进、K&R、标点、行宽、行尾注释列，§16 门禁 11）
+- [ ] **每写完/修改完已立即执行 `prj/script/check_syntax.sh`，提交前 `prj/script/check_all.sh` 四项全通过**，`xvlog` + `xelab` 0 error、warning 逐条说明（§16.1 门禁 12）
+- [ ] 所有 `.v` 均声明 `` `timescale 1ns / 1ps ``，无 XSIM 混合 timescale 报错
 - [ ] lint / 仿真回归 / 综合日志 全部干净
 - [ ] 无注释掉的旧代码，无与代码矛盾的注释
 

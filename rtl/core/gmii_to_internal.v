@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : gmii_to_internal.v
@@ -92,6 +94,8 @@ module gmii_to_internal (
     reg  [31:0] can_cnt;        // CAN 侧还原帧计数
     reg  [31:0] uart_cnt;       // 串口侧还原帧计数
     reg  [31:0] err_cnt_r;      // 非法或溢出丢弃计数
+    wire [9:0]  can_word;       // CAN 出口读字拆分
+    wire [9:0]  uart_word;      // 串口出口读字拆分
 
     /*
      帧头偏移：无 VLAN 时 IP 头在 12、UDP 载荷在 40、内容从 46 开始；
@@ -125,8 +129,6 @@ module gmii_to_internal (
     /*
      出口读字拆分：避免对位选结果再次做部分位选的 Verilog-2005 语法限制。
     */
-    wire [9:0] can_word;
-    wire [9:0] uart_word;
     assign can_word  = fifo_rdata[9:0];
     assign uart_word = fifo_rdata[19:10];
 

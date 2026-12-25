@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : gmii_encap.v
@@ -84,7 +86,7 @@ module gmii_encap (
      crc_next 在帧体读出的同一拍算出，eof 拍直接锁存取反结果到 fcs_reg。
     */
     wire [31:0] crc_byte_in;  // 当前字节异或后的 CRC 初值
-    wire [31:0] crc_next;     // 处理 1 字节后的 CRC 值
+    reg  [31:0] crc_next;     // 处理 1 字节后的 CRC 值
     reg [31:0] crc_shift;
     integer bit_i;
     assign crc_byte_in = crc_reg ^ {24'd0, fifo_rdata[7:0]};

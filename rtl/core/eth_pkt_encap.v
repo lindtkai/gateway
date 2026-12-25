@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : eth_pkt_encap.v
@@ -55,7 +57,7 @@ module eth_pkt_encap (
     input  wire [150:0] tbl_rsp_data,   // ICB TBL 151bit 表项响应
     output wire [7:0]   data_out,       // 封装后以太网帧字节
     output wire [2:0]   ctrl_out,       // 封装后 {sof,eof,valid}
-    output wire [31:0]  pkt_cnt         // 成功封装发送帧计数
+    output wire [31:0]  pkt_cnt,        // 成功封装发送帧计数
     output wire [31:0]  err_cnt         // 数据头非法或超长整帧丢弃计数
     );
 
@@ -205,6 +207,8 @@ module eth_pkt_encap (
      二进制反码求和折叠：20bit 累加和折回 16bit 再取反（RFC 791/768）。
      采用纯组合连线而非 function，便于综合工具共享加法器并避免函数体 begin 排版冲突。
     */
+    wire [19:0] ip_sum;                                                     // IP 头校验和累加项
+    wire [19:0] udp_init_sum;                                               // UDP 伪首部与头初始累加项
     wire [19:0] ip_sum_f1;                                                  // IP 校验和一次折叠
     wire [19:0] ip_sum_f2;                                                  // IP 校验和二次折叠
     wire [19:0] csum_f1;                                                    // UDP 校验和一次折叠
@@ -223,8 +227,6 @@ module eth_pkt_encap (
     wire [63:0]  udp_hdr;       // UDP 固定 8B 头部字段
     wire [335:0] hdr_no_vlan;   // 标准 Ethernet II 整头 42B
     wire [367:0] hdr_vlan;      // 含 VLAN tag 整头 46B
-    wire [19:0]  ip_sum;        // IP 头校验和累加项
-    wire [19:0]  udp_init_sum;  // UDP 伪首部与头初始累加项
     assign ip_hdr = {8'h45, ip_tos, ip_total_len, 16'h0000, 16'h4000,
         8'h40, 8'h11, ip_chksum, local_ip, tbl_dst_ip}; // IPv4 20B：TTL=64、UDP
     assign udp_hdr = {src_udp_port, tbl_dst_port, udp_len, udp_chksum};

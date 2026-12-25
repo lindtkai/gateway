@@ -338,7 +338,7 @@ module tb_gateway_top;
      8N1 字节注入任务：起始位 + 8 数据位（低位先发）+ 停止位，
      按 115200bps 节拍驱动 uart_rxd[0]，覆盖顶层串口物理连线。
     */
-    task uart_send_byte (input [7:0] tx_data); begin
+    task uart_send_byte (input [7:0] tx_data); begin : t_send_byte
         integer bit_i;
         uart_rxd[0] = 1'b0;
         #(CLKS_PER_BAUD * CLK_CORE_NS);

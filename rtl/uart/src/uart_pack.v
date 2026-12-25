@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_pack.v
@@ -45,7 +47,7 @@ module uart_pack #(
     output wire        in_ready,       // 本模块帧边界就绪，供上游背压
     output wire [7:0]  uart_data_out,  // 聚合后串口字节流
     output wire [2:0]  uart_ctrl_out,  // 聚合帧 {sof,eof,valid}
-    output wire [31:0] pack_frame_cnt  // 成功聚合输出帧计数
+    output wire [31:0] pack_frame_cnt, // 成功聚合输出帧计数
     output wire [31:0] drop_cnt        // 缓存溢出整帧丢弃计数
     );
 
@@ -78,7 +80,7 @@ module uart_pack #(
     reg  [15:0] idle_cnt;      // 无有效字节连续拍数
     reg  [31:0] frame_cnt_r;   // 成功聚合帧计数
     reg  [31:0] drop_cnt_r;    // 溢出丢弃帧计数
-    reg  [7:0]  buf [0:2047];  // 2048B 聚合缓存（DEC-13）
+    reg [7:0] buf_r [0:2047];  // 2048B 聚合缓存（DEC-13）
 
     assign in_valid     = uart_ctrl_in[0];                              // 输入 valid 位
     assign in_sof       = uart_ctrl_in[2];                              // 输入帧首指示
@@ -95,7 +97,7 @@ module uart_pack #(
     assign out_valid    = out_ready && in_out;                          // 下游就绪输出
     assign out_sof      = out_valid && (out_idx == 16'd0);              // 聚合帧首
     assign out_eof      = out_valid && (out_idx == (acc_len - 16'd1));  // 聚合帧尾
-    assign uart_data_out = buf[out_idx[10:0]];                          // 按序号读缓存
+    assign uart_data_out = buf_r[out_idx[10:0]];                        // 按序号读缓存
     assign uart_ctrl_out = {out_sof, out_eof, out_valid};               // 聚合帧边界
     assign pack_frame_cnt = frame_cnt_r;                                // 成功帧计数
     assign drop_cnt      = drop_cnt_r;                                  // 溢出丢弃计数
@@ -152,7 +154,7 @@ module uart_pack #(
                 idle_cnt <= 16'd0;
             end else if (cur_state == PACK_STATE_RECV) begin
                 if (in_valid && !buf_overflow) begin
-                    buf[acc_len[10:0]] <= uart_data_in;
+                    buf_r[acc_len[10:0]] <= uart_data_in;
                     acc_len  <= acc_len + 16'd1;
                     idle_cnt <= 16'd0;
                 end else if (!in_valid && (idle_cnt < C_IDLE_TIMEOUT)) begin

@@ -43,6 +43,11 @@ incremental_db/
 .cache/
 *.hwdef
 *.ip_user_files/
+prj/project_1/*.cache/
+prj/project_1/*.hw/
+prj/project_1/*.sim/
+xsim.dir/
+*.pb
 *_sim_netlist.v
 *_sim_netlist.vhdl
 *.backup.log

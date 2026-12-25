@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_payload_hdr.v
@@ -79,7 +81,7 @@ module uart_payload_hdr (
     wire        out_valid;      // 输出字节有效
     wire        out_sof;        // 输出帧首指示
     wire        out_eof;        // 输出帧尾指示
-    wire [7:0]  hdr_byte;       // 4B 数据头当前字节
+    reg  [7:0]  hdr_byte;       // 4B 数据头当前字节
     reg  [3:0]  cur_state;      // 三段式 FSM 当前状态
     reg  [3:0]  nxt_state;      // 三段式 FSM 组合次态
     reg  [1:0]  hdr_idx;        // 4B 数据头序号 0..3

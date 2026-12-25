@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_rx.v
@@ -68,8 +70,8 @@ module uart_rx #(
     wire        rx_data_empty;    // 字节 FIFO 空标志
     wire [10:0] rx_length_data;   // 帧长 FIFO 读出值，覆盖 1440B 上限
     wire        rx_length_empty;  // 帧长 FIFO 空标志，新帧到达指示
-    reg         rx_data_rden;     // 字节 FIFO 读使能，out_ready 门控
-    reg         rx_length_rden;   // 帧长 FIFO 读使能，IDLE 态单拍
+    wire        rx_data_rden;     // 字节 FIFO 读使能，out_ready 门控
+    wire        rx_length_rden;   // 帧长 FIFO 读使能，IDLE 态单拍
     reg  [2:0]  cur_state;        // 三段式 FSM 当前状态寄存器
     reg  [2:0]  nxt_state;        // 三段式 FSM 组合次态
     reg  [10:0] rx_frame_total;   // 本帧总字节数，用于帧首 sof 判决

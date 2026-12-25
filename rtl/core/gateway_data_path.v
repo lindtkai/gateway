@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 ÎÄ¼þÃû    : gateway_data_path.v
@@ -421,7 +423,7 @@ module gateway_data_path (
                 else if (s_i == 11) assign cnt_src_value[s_i*32 +: 32] = d8_drop_sum;
                 else assign cnt_src_value[s_i*32 +: 32] = 32'd0;
             end else begin : g_uart_src
-                localparam integer U_CH = (s_i - 12) / 8;
+                localparam integer U_CH = (s_i - 12) / 12;
                 localparam integer U_ID = (s_i - 12) % 12;
                 assign cnt_src_target[s_i*5 +: 5] = 5'd8 + U_CH[4:0];
                 assign cnt_src_id[s_i*4 +: 4]     = U_ID[3:0];

@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_channel.v
@@ -203,7 +205,6 @@ module uart_channel #(
      A1 §1.2 接收方向第二级：§3.17 串口数据发送（125M，发送字节统计）。
     */
     uart_tx #(
-    .C_INITIAL_CONFIG (C_INITIAL_CONFIG),  // 默认波特率分频传递
     .C_SYNC_MODE      (C_SYNC_MODE)        // DEC-44 编译期同步/异步选择
     ) u_uart_tx (
     .sys_clk          (sys_clk),            // 125M 统一时钟

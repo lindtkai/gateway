@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_tx.v
@@ -60,7 +62,7 @@ module uart_tx #(
     wire        in_sof;      // 输入帧首指示
     wire        in_eof;      // 输入帧尾指示
     wire        tx_full;     // 2048B 发送缓存写域满标志
-    reg         tx_wren;     // 底层发送缓存单拍写脉冲
+    wire        tx_wren;     // 底层发送缓存单拍写脉冲
     reg  [1:0]  cur_state;   // 三段式 FSM 当前状态
     reg  [1:0]  nxt_state;   // 三段式 FSM 组合次态
     reg         frame_open;  // 当前帧尚未收到 eof 的标志

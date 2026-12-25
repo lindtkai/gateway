@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : data_demux8.v
@@ -56,7 +58,7 @@ module data_demux8 (
     wire [79:0] fifo_rdata;   // 8 路 FWFT 读出，每路 10bit
     wire [7:0]  wr_en;        // 8 路缓存写使能
     wire [7:0]  rd_en;        // 8 路缓存读使能
-    wire [79:0] wr_data;      // 8 路写入字，每路 10bit
+    wire [9:0]  wr_data;      // 写入字，10bit = {sof,eof,data}
     reg  [1:0]  cur_state;    // 三段式 FSM 当前状态
     reg  [1:0]  nxt_state;    // 三段式 FSM 组合次态
     reg  [2:0]  sel_ch;       // 帧首锁存的目标通道号
@@ -170,13 +172,12 @@ module data_demux8 (
                     in_cnt <= in_cnt + 32'd1;
                 end
             end
-            genvar g_i;
-            // 8 路出口帧计数在读出 eof 拍累加
         end
     end
 
     /*
      8 路出口帧计数：逐路独立累加读出 eof 拍，便于定位单口拥塞。
+     计数在读出 eof 拍累加，与入口计数分开统计。
     */
     genvar cnt_i;
     generate

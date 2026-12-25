@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 文件名    : uart_rx_fmt_conv.v
@@ -79,7 +81,7 @@ module uart_rx_fmt_conv (
     wire        out_valid;       // 内部格式有效输出
     wire        out_sof;         // 内部格式帧首输出
     wire        out_eof;         // 内部格式帧尾输出
-    wire [7:0]  hdr_byte;        // 当前输出的时间戳或通道字节
+    reg  [7:0]  hdr_byte;        // 当前输出的时间戳或通道字节
     reg  [3:0]  cur_state;       // 三段式 FSM 当前状态
     reg  [3:0]  nxt_state;       // 三段式 FSM 组合次态
     reg  [3:0]  hdr_idx;         // 10B 头字节序号 0..9

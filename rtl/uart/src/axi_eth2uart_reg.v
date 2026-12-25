@@ -1,3 +1,5 @@
+`timescale 1ns / 1ps
+
 /*
 =============================================================================
 ÎÄ¼şÃû    : axi_eth2uart_reg.v
@@ -661,7 +663,6 @@ module axi_eth2uart_reg #(
                     slave register 29
                     */
                     slv_reg29[(byte_index * 8) +: 8] <= s_axi_wdata[(byte_index * 8) +: 8];
-                    */
                     default: begin
                         slv_reg0 <= slv_reg0;
                         slv_reg1 <= slv_reg1;
