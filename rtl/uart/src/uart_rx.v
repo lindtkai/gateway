@@ -32,7 +32,8 @@ v1.0  2026-12-25 10:00  lindt  按 A1 技术方案流程图新建，落实 DEC-11/12/13/14
 =============================================================================
 */
 module uart_rx #(
-    parameter [31:0] C_INITIAL_CONFIG = 32'd1085  // 125M 下 115200bps 默认波特率分频（DEC-11/31）
+    parameter [31:0] C_INITIAL_CONFIG = 32'd1085,  // 125M 下 115200bps 默认波特率分频（DEC-11/31）
+    parameter integer C_SYNC_MODE     = 0          // 0=异步 1=同步模式预留（DEC-44 编译期）
 )(
     input  wire        sys_clk,           // 125M 统一工作时钟，采样与 FIFO 读侧同域
     input  wire        sys_rst_n,         // 低有效异步复位，同时清零底层两路 FIFO
@@ -44,7 +45,11 @@ module uart_rx #(
     input  wire        out_ready,         // 下游 §3.15 格式转换就绪，提供逐字节背压
     output wire [7:0]  uart_data,         // 原 IP 格式 8bit 串口数据，与 uart_ctrl 对齐
     output wire [2:0]  uart_ctrl,         // {sof, eof, valid}，帧首/帧尾/有效指示
-    output wire [31:0] receive_byte_cnt   // 32 位回绕接收字节计数，软件读清零
+    output wire [31:0] receive_byte_cnt,  // 32 位回绕接收字节计数，软件读清零
+    output wire [31:0] parity_err_cnt,    // 奇偶校验错误累计
+    output wire [31:0] frame_err_cnt,     // 帧错误累计
+    output wire [31:0] overrun_err_cnt,   // 溢出错误累计
+    output wire [31:0] break_err_cnt      // Break 检测累计
     );
 
     /*
@@ -90,7 +95,11 @@ module uart_rx #(
     .rx_data_empty    (rx_data_empty),     // 字节 FIFO 空标志
     .rx_length_data   (rx_length_data),    // 帧长 FIFO 读出值
     .rx_length_empty  (rx_length_empty),   // 帧长 FIFO 空标志
-    .receive_byte_cnt (receive_byte_cnt)   // 接收字节累计计数
+    .receive_byte_cnt (receive_byte_cnt),  // 接收字节累计计数
+    .parity_err_cnt   (parity_err_cnt),    // 奇偶校验错误累计
+    .frame_err_cnt    (frame_err_cnt),     // 帧错误累计
+    .overrun_err_cnt  (overrun_err_cnt),   // 溢出错误累计
+    .break_err_cnt    (break_err_cnt)      // Break 检测累计
     );
 
     /*

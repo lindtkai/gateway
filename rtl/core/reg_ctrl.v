@@ -565,7 +565,7 @@ module reg_ctrl #(
     /*
     组合别名缩短统计事件与转发表索引表达式，兼顾可读性与 100 列行宽约束。
     */
-    assign fwd_idx      = fwd_idx;                                                     // 来自 0x100 表
+    assign fwd_idx      = reg_file[C_IDX_FWD_SEL][6:0];                                // 0x100 表项编号
     assign uart_ch      = cnt_event_target - 5'd8;                                     // 目标号 8..15
     assign can_cnt_idx  = C_IDX_CAN_BASE + cnt_event_target * 18 + 10 + cnt_event_id;  // 10+id 定位 C
     assign uart_cnt_idx = C_IDX_UART_BASE + uart_ch * 20 + 12 + cnt_event_id;          // 12+id 定位串口

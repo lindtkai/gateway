@@ -65,6 +65,10 @@ module tb_uart_channel;
     wire [31:0]        rx_fmt_drop_cnt;    // §3.15 整帧丢弃计数
     wire [31:0]        hdr_drop_cnt;       // 填包头丢弃计数
     wire [31:0]        tx_fmt_drop_cnt;    // §3.16 整帧丢弃计数
+    wire [31:0]        parity_err_cnt;     // 奇偶校验错误计数
+    wire [31:0]        frame_err_cnt;      // 帧错误计数
+    wire [31:0]        overrun_err_cnt;    // 溢出错误计数
+    wire [31:0]        break_err_cnt;      // Break 检测计数
 
     /*
      被测件：单路 A1 流程图串口通道，8 路例化由 gateway_top 的 generate 完成。
@@ -78,6 +82,8 @@ module tb_uart_channel;
     .uart_485_422_sel   (uart_485_422_sel),   // 422 全双工选择
     .uart_config        (uart_config),        // 波特率与帧格式配置
     .tx_delay_time      (tx_delay_time),      // 帧间隔配置
+    .pack_len           (16'd1400),           // 集合帧长默认 1400B
+    .uart_type          (2'd1),               // RS-422 全双工
     .channel_id         (channel_id),         // 通道号 1
     .ptp_ts             (ptp_ts),             // PTP 时间戳
     .ptp_ts_valid       (ptp_ts_valid),       // 时间戳有效
@@ -94,7 +100,11 @@ module tb_uart_channel;
     .send_byte_cnt      (send_byte_cnt),      // 发送字节计数
     .rx_fmt_drop_cnt    (rx_fmt_drop_cnt),    // §3.15 丢包计数
     .hdr_drop_cnt       (hdr_drop_cnt),       // 填包头丢包计数
-    .tx_fmt_drop_cnt    (tx_fmt_drop_cnt)     // §3.16 丢包计数
+    .tx_fmt_drop_cnt    (tx_fmt_drop_cnt),    // §3.16 丢包计数
+    .parity_err_cnt     (parity_err_cnt),     // 奇偶校验错误计数
+    .frame_err_cnt      (frame_err_cnt),      // 帧错误计数
+    .overrun_err_cnt    (overrun_err_cnt),    // 溢出错误计数
+    .break_err_cnt      (break_err_cnt)       // Break 检测计数
     );
 
     /*

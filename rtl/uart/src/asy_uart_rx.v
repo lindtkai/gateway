@@ -116,11 +116,15 @@ module asy_uart_rx (
     input wire [31:0] rx_delay_time,  // 保留上层接口兼容；断帧已改为 3.5 字符自适应，本端口不参与判定
 
     // 输出：两路 FIFO 的读数据与空标志均在 rx_fifo_clk 域，receive_byte_cnt 在 sys_clk 域
-    output wire [7:0] rx_data_rdata,    // 字节 FIFO 读出数据（rx_fifo_clk 域）
-    output wire rx_data_empty,          // 字节 FIFO 空标志（rx_fifo_clk 域）
-    output wire [10:0] rx_length_data,  // 帧长 FIFO 读出值，11 位可覆盖 1440B 上限
-    output wire rx_length_empty,        // 帧长 FIFO 空标志（rx_fifo_clk 域）
-    output reg [31:0] receive_byte_cnt  // 本通道累计接收字节数，供上层 32 位读清零计数
+    output wire [7:0] rx_data_rdata,     // 字节 FIFO 读出数据（rx_fifo_clk 域）
+    output wire rx_data_empty,           // 字节 FIFO 空标志（rx_fifo_clk 域）
+    output wire [10:0] rx_length_data,   // 帧长 FIFO 读出值，11 位可覆盖 1440B 上限
+    output wire rx_length_empty,         // 帧长 FIFO 空标志（rx_fifo_clk 域）
+    output reg [31:0] receive_byte_cnt,  // 本通道累计接收字节数，供上层 32 位读清零计数
+    output wire [31:0] parity_err_cnt,   // 奇偶校验错误累计，对应寄存器 +0x20
+    output wire [31:0] frame_err_cnt,    // 停止位帧错误累计，对应寄存器 +0x24
+    output wire [31:0] overrun_err_cnt,  // 接收缓存溢出累计，对应寄存器 +0x28
+    output wire [31:0] break_err_cnt     // Break/线路空闲检测累计，对应寄存器 +0x2c
     );
 
     /*
@@ -167,10 +171,18 @@ module asy_uart_rx (
      parity_err_r 把逐字符校验错或到本帧提交时刻，供上层按帧读清零（DEC-20）；
      rx_overflow 与 int_uart 同属错误分类统计，不跨时钟传递。
     */
-    reg   parity_err;   // 单拍校验错脉冲，逐字符或入 parity_err_r
-    reg   frame_err;    // 停止位非高时单拍帧错脉冲，放弃本字节
-    reg   int_uart;     // 经 int_enable 屏蔽后的中断输出
-    reg   rx_overflow;  // 2048B 缓存满时单拍丢包脉冲，强制中断通知软件（DEC-20）
+    reg   parity_err;               // 单拍校验错脉冲，逐字符或入 parity_err_r
+    reg   frame_err;                // 停止位非高时单拍帧错脉冲，放弃本字节
+    reg   int_uart;                 // 经 int_enable 屏蔽后的中断输出
+    reg   rx_overflow;              // 2048B 缓存满时单拍丢包脉冲，强制中断通知软件（DEC-20）
+    reg  [31:0] parity_err_cnt_r;   // 奇偶校验错误单调计数，供 ICB CNT 上报增量
+    reg  [31:0] frame_err_cnt_r;    // 帧错误单调计数，供 ICB CNT 上报增量
+    reg  [31:0] overrun_err_cnt_r;  // 溢出错误单调计数，供 ICB CNT 上报增量
+    reg  [31:0] break_err_cnt_r;    // Break 检测单调计数，供 ICB CNT 上报增量
+    assign parity_err_cnt  = parity_err_cnt_r;   // 奇偶校验错误计数输出
+    assign frame_err_cnt   = frame_err_cnt_r;    // 帧错误计数输出
+    assign overrun_err_cnt = overrun_err_cnt_r;  // 溢出错误计数输出
+    assign break_err_cnt   = break_err_cnt_r;    // Break 检测计数输出
     reg   rx_finish;    // 3.5 字符断帧提交单拍脉冲，触发帧长 FIFO 写入
 
     /*
@@ -995,4 +1007,22 @@ module asy_uart_rx (
             rx_frame_oversize <= 1'b0;
         end
     end
+    /*
+     4 项错误分类单调计数：按单拍错误脉冲累加，由上层 cnt_aggregator 定期采样增量，
+     避免在跨模块总线上传递多拍脉冲导致重复统计（DEC-20/37）。
+     */
+    always @(posedge sys_clk or negedge sys_rst_n) begin
+        if (!sys_rst_n) begin
+            parity_err_cnt_r  <= 32'd0;
+            frame_err_cnt_r   <= 32'd0;
+            overrun_err_cnt_r <= 32'd0;
+            break_err_cnt_r   <= 32'd0;
+        end else begin
+            if (parity_err)   parity_err_cnt_r  <= parity_err_cnt_r  + 32'd1;
+            if (frame_err)    frame_err_cnt_r   <= frame_err_cnt_r   + 32'd1;
+            if (rx_overflow)  overrun_err_cnt_r <= overrun_err_cnt_r + 32'd1;
+            if (rx_line_idle) break_err_cnt_r   <= break_err_cnt_r   + 32'd1;
+        end
+    end
+
 endmodule

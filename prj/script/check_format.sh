@@ -2,7 +2,7 @@
 #===============================================================================
 # 文件名  : check_format.sh
 # 功能    : 质量门禁 11 —— 缩进与代码排版（§4.1/§4.2/§4.3、§11、§17）
-#           依据 doc/00-engineering/fpga编写代码规范.md v1.12
+#           依据 doc/00-engineering/fpga编写代码规范.md v1.13
 # 用法    : ./prj/script/check_format.sh [目录...]   # 缺省检查 rtl sim
 # 退出码  : 0 = 通过, 1 = 存在违规
 # 环境    : Windows 下用 Git Bash 执行，调用方式：
@@ -90,6 +90,9 @@ for (const f of files.sort()) {
     if (/^\s*localparam\b/.test(l) && l.indexOf('//') >= 0 && !/;\s*\/\//.test(l)) {
       errs.push(ln + ' localparam 声明行尾 ; 被 // 注释吞掉（§4.3）');
     }
+    // §4.3 v1.13：禁止自赋值（曾导致 reg_ctrl.v 转发表索引恒为高阻）
+    const selfAssign = c.match(/^assign\s+([A-Za-z_]\w*)\s*=\s*\1\s*;/);
+    if (selfAssign) errs.push(ln + ' 组合自赋值无驱动：' + selfAssign[1] + '（§4.3）');
     const lead = (l.match(/^ */) || [''])[0].length;
     if (/\b(always|initial)\b/.test(c) && /\bbegin\b/.test(c)) {
       let j = i + 1;
@@ -136,6 +139,21 @@ for (const f of files.sort()) {
     } else flush();
   });
   flush();
+
+  // §4.3 v1.13：实例参数/端口列表相邻项之间必须有逗号，禁止行尾注释吞掉逗号
+  for (let i = 0; i < lines.length; i++) {
+    const cur = codeOf[i];
+    if (!cur || !/^\.[A-Za-z_]\w*\s*\(/.test(cur)) continue;
+    let j = i + 1;
+    while (j < lines.length && !codeOf[j]) j++;
+    if (j >= lines.length || !/^\.[A-Za-z_]\w*\s*\(/.test(codeOf[j])) continue;
+    const c = lines[i].slice(0, lines[i].indexOf('//') >= 0 ? lines[i].indexOf('//') : undefined);
+    let depth = 0;
+    for (const ch of c) { if (ch === '(') depth++; else if (ch === ')') depth--; }
+    if (depth === 0 && !/,\s*$/.test(c.trim())) {
+      errs.push(f + ':' + (i + 1) + ' 参数/端口列表相邻项缺少逗号（§4.3）');
+    }
+  }
 }
 
 if (errs.length) {

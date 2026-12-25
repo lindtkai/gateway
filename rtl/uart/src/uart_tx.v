@@ -30,7 +30,9 @@ v1.0  2026-12-25 10:00  lindt  按 A1 技术方案流程图新建，落实 DEC-11/12/13/14
 10. 状态机采用三段式且状态名含 state（规范 v1.10），default 回 IDLE 安全态。
 =============================================================================
 */
-module uart_tx (
+module uart_tx #(
+    parameter integer C_SYNC_MODE = 0  // 0=异步 1=同步模式预留（DEC-44 编译期）
+) (
     input  wire        sys_clk,           // 125M 统一工作时钟
     input  wire        sys_rst_n,         // 低有效异步复位
     input  wire [7:0]  uart_data_in,      // §3.16 输出原 IP 格式字节

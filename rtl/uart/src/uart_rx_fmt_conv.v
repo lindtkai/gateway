@@ -136,7 +136,7 @@ module uart_rx_fmt_conv (
      两者在时间上天然分离，避免读写竞争导致帧内字节错位。
     */
     sync_fifo #(
-    .C_DATA_WIDTH (8)   // 串口字节宽度 8bit
+    .C_DATA_WIDTH (8),  // 串口字节宽度 8bit
     .C_ADDR_WIDTH (11)  // 11bit 地址对应 2048B 深度
     ) u_payload_fifo (
     .clk      (sys_clk),                // 125M 统一时钟

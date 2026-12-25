@@ -129,7 +129,7 @@ module uart_tx_fmt_conv (
     assign rx_frame_cnt  = rx_frame_cnt_r;                                // 成功帧计数输出
 
     sync_fifo #(
-    .C_DATA_WIDTH (8)   // 净荷字节宽度
+    .C_DATA_WIDTH (8),  // 净荷字节宽度
     .C_ADDR_WIDTH (11)  // 2048B 缓存深度（DEC-13）
     ) u_tx_fmt_fifo (
     .clk      (sys_clk),       // 125M 统一时钟

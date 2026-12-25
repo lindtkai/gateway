@@ -40,7 +40,8 @@ v1.2  2026-12-25 10:00  lindt  PRB-031：接入 gateway_data_path 全链，ICB TBL/CNT
 */
 module gateway_top #(
     parameter integer C_CAN_PORT = 8,
-    parameter integer C_UART_PORT = 8
+    parameter integer C_UART_PORT = 8,
+    parameter integer C_SYNC_MODE = 0  // DEC-44 编译期同步/异步选择，0=异步
     )(
     input  wire                  s_axi_aclk,     // AXI 配置时钟 100M（DEC-36）
     input  wire                  s_axi_aresetn,  // AXI 域低有效复位
@@ -99,6 +100,10 @@ module gateway_top #(
     output wire  [C_UART_PORT*32-1:0] uart_rx_fmt_drop_cnt,  // §3.15 整帧丢弃计数
     output wire  [C_UART_PORT*32-1:0] uart_hdr_drop_cnt,     // 数据填包头丢弃计数
     output wire  [C_UART_PORT*32-1:0] uart_tx_fmt_drop_cnt,  // §3.16 整帧丢弃计数
+    output wire  [C_UART_PORT*32-1:0] uart_parity_err_cnt,   // 8 路奇偶校验错误计数
+    output wire  [C_UART_PORT*32-1:0] uart_frame_err_cnt,    // 8 路帧错误计数
+    output wire  [C_UART_PORT*32-1:0] uart_overrun_err_cnt,  // 8 路溢出错误计数
+    output wire  [C_UART_PORT*32-1:0] uart_break_err_cnt     // 8 路 Break 检测计数
     input  wire  [C_UART_PORT-1:0] uart_rxd,                 // 8 路串口接收引脚
     output wire  [C_UART_PORT-1:0] uart_txd,                 // 8 路串口发送引脚，空闲为高
     output wire  [C_UART_PORT-1:0] uart_tx_enable,           // 8 路发送方向使能，空闲关闭
@@ -386,7 +391,8 @@ module gateway_top #(
     generate
         for (uart_i = 0; uart_i < C_UART_PORT; uart_i = uart_i + 1) begin : g_uart_channel
             uart_channel #(
-                .C_INITIAL_CONFIG (32'd1085)
+                .C_INITIAL_CONFIG (32'd1085),
+                .C_SYNC_MODE      (C_SYNC_MODE)
             ) u_uart_channel (
                 .sys_clk            (clk_core),
                 .sys_rst_n          (rst_core_n),
@@ -394,6 +400,8 @@ module gateway_top #(
                 .uart_485_422_sel   (uart_ip_485_422_sel[uart_i]),
                 .uart_config        (uart_ip_config[uart_i*32 +: 32]),
                 .tx_delay_time      (uart_ip_delay[uart_i*32 +: 32]),
+                .pack_len           (cfg_uart_pack_len[uart_i*16 +: 16]),
+                .uart_type          (cfg_uart_type[uart_i*2 +: 2]),
                 .channel_id         (uart_i + 1),
                 .ptp_ts             (ptp_ts),
                 .ptp_ts_valid       (ptp_ts_valid),
@@ -410,7 +418,11 @@ module gateway_top #(
                 .send_byte_cnt      (uart_ip_send_byte_cnt[uart_i*32 +: 32]),
                 .rx_fmt_drop_cnt    (uart_rx_fmt_drop_cnt[uart_i*32 +: 32]),
                 .hdr_drop_cnt       (uart_hdr_drop_cnt[uart_i*32 +: 32]),
-                .tx_fmt_drop_cnt    (uart_tx_fmt_drop_cnt[uart_i*32 +: 32])
+                .tx_fmt_drop_cnt    (uart_tx_fmt_drop_cnt[uart_i*32 +: 32]),
+                .parity_err_cnt     (uart_parity_err_cnt[uart_i*32 +: 32]),
+                .frame_err_cnt      (uart_frame_err_cnt[uart_i*32 +: 32]),
+                .overrun_err_cnt    (uart_overrun_err_cnt[uart_i*32 +: 32]),
+                .break_err_cnt      (uart_break_err_cnt[uart_i*32 +: 32])
             );
         end
     endgenerate
@@ -433,6 +445,7 @@ module gateway_top #(
         .cfg_uart_src_port     (cfg_uart_src_port),         // 8 路串口源端口
         .cfg_can_src_port      (cfg_can_src_port),          // 8 路 CAN 源端口
         .cfg_uart_match_mode   (cfg_uart_match_mode),       // 解包方式配置
+        .rly_mask              (rly_mask),                  // 16 行中继目的掩码
         .tx_internal_data      (tx_internal_data),          // 8 路填包头后数据
         .tx_internal_ctrl      (tx_internal_ctrl),          // 8 路帧边界控制
         .tx_internal_ready     (tx_internal_ready),         // 8 合 1 逐路就绪
@@ -444,6 +457,10 @@ module gateway_top #(
         .uart_rx_fmt_drop_cnt  (uart_rx_fmt_drop_cnt),      // 8 路接收格式丢包
         .uart_hdr_drop_cnt     (uart_hdr_drop_cnt),         // 8 路填包头丢包
         .uart_tx_fmt_drop_cnt  (uart_tx_fmt_drop_cnt),      // 8 路发送格式丢包
+        .uart_parity_err_cnt   (uart_parity_err_cnt),       // 8 路奇偶校验错误
+        .uart_frame_err_cnt    (uart_frame_err_cnt),        // 8 路帧错误
+        .uart_overrun_err_cnt  (uart_overrun_err_cnt),      // 8 路溢出错误
+        .uart_break_err_cnt    (uart_break_err_cnt),        // 8 路 Break 检测
         .gmii_rxd              (gmii_rxd),                  // P5 接收数据
         .gmii_rx_dv            (gmii_rx_dv),                // P5 接收有效
         .gmii_rx_er            (gmii_rx_er),                // P5 接收错误

@@ -30,17 +30,19 @@ v1.0  2026-12-25 10:00  lindt  按 A1 技术方案流程图新建，落实 DEC-11/12/13/14
 =============================================================================
 */
 module internal_mux2 (
-    input  wire         sys_clk,    // 125M 统一工作时钟
-    input  wire         sys_rst_n,  // 低有效异步复位
-    input  wire [15:0]  data_in,    // 2 路内部格式数据，每路 8bit
-    input  wire [5:0]   ctrl_in,    // 2 路 {sof,eof,valid}，每路 3bit
-    input  wire [1:0]   req_in,     // 2 路入口请求，对应 A1 Req i *2
-    output wire [1:0]   ack_out,    // 2 路读应答脉冲，对应 A1 Ack o *2
-    output wire [1:0]   fifo_full,  // 2 路入口缓存满标志
-    input  wire         out_ready,  // 下游以太网封装就绪
-    output wire [7:0]   data_out,   // 汇聚后单路内部格式数据
-    output wire [2:0]   ctrl_out,   // 汇聚后 {sof,eof,valid}
-    output wire [31:0]  frame_cnt   // 出口总帧计数，32 位回绕
+    input  wire         sys_clk,           // 125M 统一工作时钟
+    input  wire         sys_rst_n,         // 低有效异步复位
+    input  wire [15:0]  data_in,           // 2 路内部格式数据，每路 8bit
+    input  wire [5:0]   ctrl_in,           // 2 路 {sof,eof,valid}，每路 3bit
+    input  wire [1:0]   req_in,            // 2 路入口请求，对应 A1 Req i *2
+    input  wire [7:0]   src_port_idx_in,   // 2 路源端口序号，每路 4bit
+    output wire [1:0]   ack_out,           // 2 路读应答脉冲，对应 A1 Ack o *2
+    output wire [1:0]   fifo_full,         // 2 路入口缓存满标志
+    input  wire         out_ready,         // 下游以太网封装就绪
+    output wire [7:0]   data_out,          // 汇聚后单路内部格式数据
+    output wire [2:0]   ctrl_out,          // 汇聚后 {sof,eof,valid}
+    output wire [3:0]   src_port_idx_out,  // 当前帧源端口序号，随帧同传
+    output wire [31:0]  frame_cnt          // 出口总帧计数，32 位回绕
     );
 
     /*
@@ -51,11 +53,11 @@ module internal_mux2 (
     localparam [1:0] MUX2_STATE_FRAME = 2'd1;  // 逐字节输出当前帧
 
     wire [1:0]  fifo_empty;   // 2 路入口缓存空标志
-    wire [19:0] fifo_rdata;   // 2 路 FWFT 读出，每路 10bit
+    wire [27:0] fifo_rdata;   // 2 路 FWFT 读出，每路 14bit
     wire [1:0]  rd_en;        // 2 路缓存读使能
     wire [1:0]  wr_en;        // 2 路缓存写使能
-    wire [19:0] wr_data;      // 2 路写入数据，每路 10bit
-    wire [9:0]  cur_word;     // 当前选中通道读出字
+    wire [27:0] wr_data;      // 2 路写入数据，每路 14bit
+    wire [13:0] cur_word;     // 当前选中通道读出字，含源端口序号
     wire        cur_rd;       // 当前选中通道读使能
     reg  [1:0]  cur_state;    // 三段式 FSM 当前状态
     reg  [1:0]  nxt_state;    // 三段式 FSM 组合次态
@@ -67,12 +69,13 @@ module internal_mux2 (
      组合选路：FWFT 缓存读出字按 cur_ch 二选一，valid 由读使能直接生成，
      保证下游看到的 sof/eof/valid 与数据同拍，无需额外一级寄存引入迟滞。
     */
-    assign cur_word   = cur_ch ? fifo_rdata[19:10] : fifo_rdata[9:0];  // 按通道选取读出字
-    assign cur_rd     = rd_en[cur_ch];                                 // 按通道选取读使能
-    assign data_out   = cur_word[7:0];                                 // 输出 8bit 数据
-    assign ctrl_out   = {cur_word[9], cur_word[8], cur_rd};            // 输出 sof/eof/valid
-    assign ack_out    = rd_en;                                         // 读出脉冲作为入口应答
-    assign frame_cnt  = frame_cnt_r;                                   // 输出出口帧计数
+    assign cur_word   = cur_ch ? fifo_rdata[27:14] : fifo_rdata[13:0];  // 按通道选取读出字
+    assign cur_rd     = rd_en[cur_ch];                                  // 按通道选取读使能
+    assign src_port_idx_out = cur_word[13:10];                          // 随帧携带源端口序号
+    assign data_out   = cur_word[7:0];                                  // 输出 8bit 数据
+    assign ctrl_out   = {cur_word[9], cur_word[8], cur_rd};             // 输出 sof/eof/valid
+    assign ack_out    = rd_en;                                          // 读出脉冲作为入口应答
+    assign frame_cnt  = frame_cnt_r;                                    // 输出出口帧计数
 
     /*
      入口缓存按通道参数化生成：控制位与数据位一起入 FIFO，
@@ -82,21 +85,21 @@ module internal_mux2 (
     generate
         for (ch_i = 0; ch_i < 2; ch_i = ch_i + 1) begin : g_mux2_fifo
             assign wr_en[ch_i] = ctrl_in[ch_i*3] && !fifo_full[ch_i];
-            assign wr_data[ch_i*10 +: 10] = {ctrl_in[ch_i*3 + 2],
-                ctrl_in[ch_i*3 + 1],
+            assign wr_data[ch_i*14 +: 14] = {src_port_idx_in[ch_i*4 +: 4],
+                ctrl_in[ch_i*3 + 2], ctrl_in[ch_i*3 + 1],
                 data_in[ch_i*8 +: 8]};
             assign rd_en[ch_i] = (cur_state == MUX2_STATE_FRAME) &&
                 (cur_ch == ch_i) && out_ready && !fifo_empty[ch_i];
             core_sync_fifo #(
-                .C_DATA_WIDTH (10),
+                .C_DATA_WIDTH (14),
                 .C_ADDR_WIDTH (11)
             ) u_ch_fifo (
                 .clk         (sys_clk),
                 .rst_n       (sys_rst_n),
                 .wr_en       (wr_en[ch_i]),
-                .wr_data     (wr_data[ch_i*10 +: 10]),
+                .wr_data     (wr_data[ch_i*14 +: 14]),
                 .rd_en       (rd_en[ch_i]),
-                .rd_data     (fifo_rdata[ch_i*10 +: 10]),
+                .rd_data     (fifo_rdata[ch_i*14 +: 14]),
                 .full        (fifo_full[ch_i]),
                 .empty       (fifo_empty[ch_i]),
                 .almost_full (),

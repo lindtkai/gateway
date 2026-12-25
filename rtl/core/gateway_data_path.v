@@ -6,13 +6,15 @@
 创建日期  : 2026-12-25 10:00
 最后修改  : 2026-12-25 10:00
 语言      : Verilog-2005
-版本      : v1.0
+版本      : v1.1
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
 v1.0  2026-12-25 10:00  lindt  按 A1 技术方案流程图新建，落实 DEC-11/12/13/14
                                DEC-20/32/37/43/45 与《报文手册》v1.0 口径
                                按 PRB-031 落地 A1 流程图全链（CAN 侧按用户要求暂缓，串口链全通）
+v1.1  2026-12-25 15:30  lindt  PRB-032：8 组播/单播与中继回转 1→7 复制，按源通道动态选择 UDP 源端口
+                               接通 4 项串口错误分类计数至 ICB CNT
 =============================================================================
 */
 /*
@@ -27,8 +29,9 @@ v1.0  2026-12-25 10:00  lindt  按 A1 技术方案流程图新建，落实 DEC-11/12/13/14
 7. → gmii_to_internal（§3.11，第二次解包：F1/F2 标志，输出目标通道号）
 8. → data_demux8（§3.12，第三次解包分发）→ 8 路串口发送格式转换与发送。
 9. CAN 侧按用户要求本阶段暂缓，故 8 合 1/2 合 1/GMII 2 合 1 的 CAN 入口与
-10. 中继回转出口均显式接安全空闲电平；待 CAN 侧按 DEC-42 重写后直接挂接同一内部格式总线。
-11. cnt_aggregator 把全局 12 项与各串口通道统计增量轮询上报 reg_ctrl.v 的 CNT 接口（DEC-20/37），
+10. 中继回转出口按 DEC-26 由 rly_mask 驱动 eth_pkt_encap 的目的掩码实现 1→7 同类复制；
+11. CAN 侧仍按 DEC-42 暂缓，待重写后直接挂接同一内部格式总线。
+13. cnt_aggregator 把全局 12 项与各串口通道 8 项统计及 4 项错误分类增量上报 reg_ctrl.v（DEC-20/37），
 12. 使软件读寄存器清零后不会重复累加历史计数值。
 =============================================================================
 */
@@ -41,6 +44,7 @@ module gateway_data_path (
     input  wire [127:0] cfg_uart_src_port,     // 8 路串口源端口，每路 16bit
     input  wire [127:0] cfg_can_src_port,      // 8 路 CAN 源端口，每路 16bit
     input  wire [15:0]  cfg_uart_match_mode,   // 8 路匹配模式，DEC-27 软件置一致
+    input  wire [127:0] rly_mask,              // 16 行 8bit 中继目的掩码，DEC-26
     input  wire [63:0]  tx_internal_data,      // 8 路串口填包头后内部格式数据
     input  wire [23:0]  tx_internal_ctrl,      // 8 路 {sof,eof,valid} 输入控制
     output wire [7:0]   tx_internal_ready,     // 8 合 1 入口逐路帧边界就绪
@@ -52,6 +56,10 @@ module gateway_data_path (
     input  wire [255:0] uart_rx_fmt_drop_cnt,  // 8 路 §3.15 整帧丢弃计数
     input  wire [255:0] uart_hdr_drop_cnt,     // 8 路填包头丢弃计数
     input  wire [255:0] uart_tx_fmt_drop_cnt,  // 8 路 §3.16 整帧丢弃计数
+    input  wire [255:0] uart_parity_err_cnt,   // 8 路奇偶校验错误计数
+    input  wire [255:0] uart_frame_err_cnt,    // 8 路帧错误计数
+    input  wire [255:0] uart_overrun_err_cnt,  // 8 路溢出错误计数
+    input  wire [255:0] uart_break_err_cnt,    // 8 路 Break 检测计数
     input  wire [7:0]   gmii_rxd,              // P5 网口 GMII 接收数据
     input  wire         gmii_rx_dv,            // P5 网口 GMII 接收有效
     input  wire         gmii_rx_er,            // P5 网口 GMII 接收错误
@@ -75,35 +83,45 @@ module gateway_data_path (
     /*
      发送方向（§1.1）内部连线：8 合 1 -> 通道选择 -> 2 合 1 -> 以太网封装 -> GMII 封装 -> GMII 2 合 1。
     */
-    wire [7:0]  mux8_data;       // §3.4 串口 8 合 1 输出数据
-    wire [2:0]  mux8_ctrl;       // §3.4 输出 {sof,eof,valid}
-    wire [7:0]  mux8_full;       // §3.4 8 路入口缓存满标志
-    wire [7:0]  mux8_req;        // §3.4 8 路入口有效请求向量
-    wire        chsel_ready0;    // §3.5 标准网关出口下游就绪
-    wire [31:0] mux8_frame_cnt;  // §3.4 输出帧计数
-    wire [7:0]  chsel1_data;     // §3.5 标准网关出口数据
-    wire [2:0]  chsel1_ctrl;     // §3.5 标准网关出口控制
-    wire [7:0]  chsel2_data;     // §3.5 中继回转出口数据
-    wire [2:0]  chsel2_ctrl;     // §3.5 中继回转出口控制
-    wire        mode_switch;     // 模式切换脉冲
-    wire [7:0]  m2_data;         // §3.6 2 合 1 输出数据
-    wire [2:0]  m2_ctrl;         // §3.6 2 合 1 输出控制
-    wire [1:0]  m2_full;         // §3.6 2 路入口满标志
-    wire [31:0] m2_frame_cnt;    // §3.6 出口帧计数
-    wire [7:0]  enc_data;        // §3.7 以太网帧数据
-    wire [2:0]  enc_ctrl;        // §3.7 以太网帧控制
-    wire        enc_ready;       // §3.7 输出就绪
-    wire [31:0] enc_frame_cnt;   // §3.7 封装帧计数
-    wire [31:0] enc_err_cnt;     // §3.7 非法帧丢弃计数
-    wire [7:0]  g2m_txd;         // §3.8 GMII 发送数据
-    wire        g2m_en;          // §3.8 GMII 发送有效
-    wire        g2m_er;          // §3.8 GMII 发送错误
-    wire        g2m_sof;         // §3.8 GMII 帧首指示
-    wire        g2m_eof;         // §3.8 GMII 帧尾指示
-    wire        g2m_ready;       // §3.9 入口 1 逐字节就绪
-    wire        g2m_fifo_full;   // §3.8 2048B 出口缓存满标志
-    wire [31:0] g2m_frame_cnt;   // §3.8 GMII 帧计数
-    wire [1:0]  gm2_full;        // §3.9 2 路入口缓存满标志
+    wire [7:0]  mux8_data;         // §3.4 串口 8 合 1 输出数据
+    wire [2:0]  mux8_ctrl;         // §3.4 输出 {sof,eof,valid}
+    wire [7:0]  mux8_full;         // §3.4 8 路入口缓存满标志
+    wire [7:0]  mux8_req;          // §3.4 8 路入口有效请求向量
+    wire [2:0]  mux8_active_ch;    // §3.4 当前输出源通道号 0..7
+    wire [3:0]  mux8_src_idx;      // 当前帧源端口序号 8..15（UART 域）
+    wire        chsel_ready0;      // §3.5 标准网关出口下游就绪
+    wire        chsel_ready1;      // §3.5 中继回转出口下游就绪
+    wire [31:0] mux8_frame_cnt;    // §3.4 输出帧计数
+    wire [7:0]  chsel1_data;       // §3.5 标准网关出口数据
+    wire [2:0]  chsel1_ctrl;       // §3.5 标准网关出口控制
+    wire [7:0]  chsel2_data;       // §3.5 中继回转出口数据
+    wire [2:0]  chsel2_ctrl;       // §3.5 中继回转出口控制
+    wire        mode_switch;       // 模式切换脉冲
+    wire [7:0]  m2_data;           // §3.6 2 合 1 输出数据
+    wire [2:0]  m2_ctrl;           // §3.6 2 合 1 输出控制
+    wire [3:0]  m2_src_idx;        // §3.6 随帧输出的源端口序号
+    wire [1:0]  m2_full;           // §3.6 2 路入口满标志
+    wire [31:0] m2_frame_cnt;      // §3.6 出口帧计数
+    wire [7:0]  enc_data;          // §3.7 以太网帧数据
+    wire [2:0]  enc_ctrl;          // §3.7 以太网帧控制
+    wire        enc_ready;         // §3.7 接收新帧就绪
+    wire        enc_in_ready;      // §3.7 空闲可接收，多目的复制阻断上游
+    wire        enc_out_ready;     // §3.8 逐字节输出就绪
+    wire [31:0] enc_frame_cnt;     // §3.7 封装帧计数
+    wire [31:0] enc_err_cnt;       // §3.7 非法帧丢弃计数
+    wire [7:0]  enc_dst_mask;      // §3.7 目的序号允许发送掩码
+    wire [15:0] enc_src_udp_port;  // §3.7 按源通道动态选择的 UDP 源端口
+    wire [7:0]  rly_row;           // 当前源端口对应的中继目的掩码行
+    wire [7:0]  rly_self_bit;      // 源端口自身位，中继时自动排除
+    wire [7:0]  g2m_txd;           // §3.8 GMII 发送数据
+    wire        g2m_en;            // §3.8 GMII 发送有效
+    wire        g2m_er;            // §3.8 GMII 发送错误
+    wire        g2m_sof;           // §3.8 GMII 帧首指示
+    wire        g2m_eof;           // §3.8 GMII 帧尾指示
+    wire        g2m_ready;         // §3.9 入口 1 逐字节就绪
+    wire        g2m_fifo_full;     // §3.8 2048B 出口缓存满标志
+    wire [31:0] g2m_frame_cnt;     // §3.8 GMII 帧计数
+    wire [1:0]  gm2_full;          // §3.9 2 路入口缓存满标志
 
     /*
      接收方向（§1.2）内部连线：GMII 1 分 2 -> GMII 转内部格式 -> 1 分 8。
@@ -127,9 +145,9 @@ module gateway_data_path (
     wire [255:0] d8_drop_cnt;        // §3.12 8 出口丢包计数
     wire [255:0] uart_rx_frame_cnt;  // 8 路串口接收帧计数，由 sof 沿统计
     wire [255:0] uart_tx_frame_cnt;  // 8 路串口发送帧计数，由 sof 沿统计
-    wire [2431:0] cnt_src_value;     // 76 路统计源值打包总线
-    wire [379:0]  cnt_src_target;    // 76 路统计目标打包总线
-    wire [303:0]  cnt_src_id;        // 76 路统计编号打包总线
+    wire [3455:0] cnt_src_value;     // 108 路统计源值打包总线
+    wire [539:0]  cnt_src_target;    // 108 路统计目标打包总线
+    wire [431:0]  cnt_src_id;        // 108 路统计编号打包总线
 
     /*
      逐通道帧计数：以输入内部格式帧的 sof&valid 作为完整帧到达事件，
@@ -179,6 +197,7 @@ module gateway_data_path (
     */
     assign tx_internal_ready = ~mux8_full;
     assign chsel_ready0 = ~m2_full[1];
+    assign chsel_ready1 = ~m2_full[0];
     assign mux8_req = {tx_internal_ctrl[21], tx_internal_ctrl[18],
         tx_internal_ctrl[15], tx_internal_ctrl[12],
         tx_internal_ctrl[9],  tx_internal_ctrl[6],
@@ -192,6 +211,7 @@ module gateway_data_path (
         .ack_out       (),                  // 读应答观测可留空
         .fifo_full     (mux8_full),         // 8 路满标志供整帧背压
         .out_ready     (chsel_ready0),      // 下游通道选择就绪
+        .active_ch     (mux8_active_ch),    // 当前源通道供动态源端口
         .data_out      (mux8_data),         // 汇聚输出数据
         .ctrl_out      (mux8_ctrl),         // 汇聚输出控制
         .frame_cnt     (mux8_frame_cnt)     // 输出帧计数
@@ -213,50 +233,65 @@ module gateway_data_path (
         .out_1_ready   (chsel_ready0),      // 标准网关下游就绪
         .data_out_2    (chsel2_data),       // 中继回转出口数据
         .ctrl_out_2    (chsel2_ctrl),       // 中继回转出口控制
-        .out_2_ready   (1'b0),              // 中继回转链本阶段暂缓
+        .out_2_ready   (chsel_ready1),      // 中继回转支路送 2 合 1 入口 0
         .mode_switch   (mode_switch)        // 模式切换脉冲
     );
 
     /*
-     2 合 1：CAN 入口 0 暂接空闲，串口标准网关出口接入口 1（DEC-42 口径下 GMII 单通路）。
+     2 合 1：入口 0 接中继回转出口，入口 1 接标准网关出口（DEC-26/DEC-42）。
     */
     assign g2m_ready = ~gm2_full[1];
-    assign enc_ready = g2m_ready && !g2m_fifo_full;
+    assign enc_out_ready = g2m_ready && !g2m_fifo_full;
+    assign enc_ready     = enc_out_ready && enc_in_ready;
     internal_mux2 u_m2 (
-        .sys_clk       (sys_clk),                 // 125M 统一时钟
-        .sys_rst_n     (sys_rst_n),               // 低有效复位
-        .data_in       ({8'h00, chsel1_data}),    // 入口 0=CAN 空闲 1=串口
-        .ctrl_in       ({3'b000, chsel1_ctrl}),   // 2 路帧边界控制
-        .req_in        ({1'b0, chsel1_ctrl[0]}),  // 仅串口入口请求
-        .ack_out       (),                        // 读应答观测留空
-        .fifo_full     (m2_full),                 // 2 路入口满标志
-        .out_ready     (enc_ready),               // §3.7 封装就绪
-        .data_out      (m2_data),                 // 汇聚输出数据
-        .ctrl_out      (m2_ctrl),                 // 汇聚输出控制
-        .frame_cnt     (m2_frame_cnt)             // 出口帧计数
+        .sys_clk       (sys_clk),                           // 125M 统一时钟
+        .sys_rst_n     (sys_rst_n),                         // 低有效复位
+        .data_in       ({chsel2_data, chsel1_data}),        // 入口 0=中继 1=标准网关
+        .ctrl_in       ({chsel2_ctrl, chsel1_ctrl}),        // 2 路帧边界控制
+        .req_in        ({chsel2_ctrl[0], chsel1_ctrl[0]}),  // 2 路入口请求
+        .ack_out       (),                                  // 读应答观测留空
+        .fifo_full     (m2_full),                           // 2 路入口满标志
+        .src_port_idx_in  ({mux8_src_idx, mux8_src_idx}),   // 2 路同源端口序号
+        .out_ready        (enc_ready),                      // §3.7 空闲可接收新帧
+        .data_out         (m2_data),                        // 汇聚输出数据
+        .ctrl_out         (m2_ctrl),                        // 汇聚输出控制
+        .src_port_idx_out (m2_src_idx),                     // 随帧携带源端口序号
+        .frame_cnt        (m2_frame_cnt)                    // 出口帧计数
     );
 
     /*
-     以太网报文封装：按 DEC-40 索引 {源端口序号, 目的序号} 查表，CAN 侧暂未实现，
-     故源端口序号固定取 8（UART 域首端口），待 CAN 侧接入后改为按源通道动态选择。
+     源端口动态选择：mux8 轮询仲裁的源通道作为源端口序号 8..15，经 2 合 1 随帧同传，
+     保证一帧在 2048B 缓存中排队后仍能取回本通道软件配置的 UDP 源端口号。
+     目的掩码：标准网关模式 8'hFF（表项有效决定最多 8 组播/单播），
+     中继回转模式取 rly_mask 对应源行并清除自身位（最多 7 个同类目的，DEC-26）。
     */
+    assign mux8_src_idx     = {1'b1, mux8_active_ch};
+    assign rly_row          = rly_mask[m2_src_idx*8 +: 8];
+    assign rly_self_bit     = 8'h01 << m2_src_idx[2:0];
+    assign enc_dst_mask     = (cfg_gateway_mode == 2'd1) ? 8'hFF :
+        (cfg_gateway_mode == 2'd2) ? (rly_row & ~rly_self_bit) : 8'h00;
+    assign enc_src_udp_port = m2_src_idx[3] ?
+        cfg_uart_src_port[m2_src_idx[2:0]*16 +: 16] :
+        cfg_can_src_port[m2_src_idx[2:0]*16 +: 16];
     eth_pkt_encap u_enc (
-        .sys_clk        (sys_clk),                        // 125M 统一时钟
-        .sys_rst_n      (sys_rst_n),                      // 低有效复位
-        .data_in        (m2_data),                        // §3.6 Payload 内部格式
-        .ctrl_in        (m2_ctrl),                        // 输入帧边界
-        .src_port_idx   (4'd8),                           // UART 域源端口序号
-        .src_udp_port   (cfg_uart_src_port[8*16 +: 16]),  // UART 首路源 UDP 端口
-        .local_mac      (cfg_local_mac),                  // 本机 MAC
-        .local_ip       (cfg_local_ip),                   // 本机 IP
-        .out_ready      (enc_ready),                      // 下游 §3.8 就绪
-        .tbl_req_valid  (tbl_req_valid),                  // ICB 查表请求
-        .tbl_req_index  (tbl_req_index),                  // ICB 表项编号
-        .tbl_rsp_data   (tbl_rsp_data),                   // ICB 查表响应
-        .data_out       (enc_data),                       // 以太网帧字节
-        .ctrl_out       (enc_ctrl),                       // 以太网帧边界
-        .pkt_cnt        (enc_frame_cnt),                  // 封装成功帧数
-        .err_cnt        (enc_err_cnt)                     // 非法帧丢弃数
+        .sys_clk        (sys_clk),           // 125M 统一时钟
+        .sys_rst_n      (sys_rst_n),         // 低有效复位
+        .data_in        (m2_data),           // §3.6 Payload 内部格式
+        .ctrl_in        (m2_ctrl),           // 输入帧边界
+        .src_port_idx   (m2_src_idx),        // 随帧动态源端口序号
+        .src_udp_port   (enc_src_udp_port),  // 按源端口查配置源 UDP 端口
+        .dst_mask       (enc_dst_mask),      // 标准 8 目的/中继 7 目的掩码
+        .local_mac      (cfg_local_mac),     // 本机 MAC
+        .local_ip       (cfg_local_ip),      // 本机 IP
+        .in_ready       (enc_in_ready),      // 复制期间阻断上游
+        .out_ready      (enc_out_ready),     // 下游 §3.8 就绪
+        .tbl_req_valid  (tbl_req_valid),     // ICB 查表请求
+        .tbl_req_index  (tbl_req_index),     // ICB 表项编号
+        .tbl_rsp_data   (tbl_rsp_data),      // ICB 查表响应
+        .data_out       (enc_data),          // 以太网帧字节
+        .ctrl_out       (enc_ctrl),          // 以太网帧边界
+        .pkt_cnt        (enc_frame_cnt),     // 封装成功帧数
+        .err_cnt        (enc_err_cnt)        // 非法帧丢弃数
     );
 
     gmii_encap u_g2m (
@@ -361,7 +396,7 @@ module gateway_data_path (
     );
 
     /*
-     统计源打包：12 项全局计数 + 8 串口通道 x 8 项统计 = 76 项，送 cnt_aggregator 轮询上报。
+     统计源打包：12 项全局计数 + 8 串口通道 x 12 项统计/错误 = 108 项，送 cnt_aggregator。
      全局 FCS/IP/UDP 校验错误计数在 GMII 接收侧暂不逐包校验，本阶段显式填 0；
      长度不符、未知格式与缓存溢出按现有模块计数归类到对应全局寄存器（DEC-20）。
     */
@@ -370,7 +405,7 @@ module gateway_data_path (
         d8_drop_cnt[191:160]+ d8_drop_cnt[223:192]+ d8_drop_cnt[255:224];
     genvar s_i;
     generate
-        for (s_i = 0; s_i < 76; s_i = s_i + 1) begin : g_cnt_pack
+        for (s_i = 0; s_i < 108; s_i = s_i + 1) begin : g_cnt_pack
             if (s_i < 12) begin : g_global_src
                 assign cnt_src_target[s_i*5 +: 5] = 5'd16;
                 assign cnt_src_id[s_i*4 +: 4]     = s_i[3:0];
@@ -387,7 +422,7 @@ module gateway_data_path (
                 else assign cnt_src_value[s_i*32 +: 32] = 32'd0;
             end else begin : g_uart_src
                 localparam integer U_CH = (s_i - 12) / 8;
-                localparam integer U_ID = (s_i - 12) % 8;
+                localparam integer U_ID = (s_i - 12) % 12;
                 assign cnt_src_target[s_i*5 +: 5] = 5'd8 + U_CH[4:0];
                 assign cnt_src_id[s_i*4 +: 4]     = U_ID[3:0];
                 if (U_ID == 0) begin : g_rx_frame
@@ -404,6 +439,14 @@ module gateway_data_path (
                         uart_hdr_drop_cnt[U_CH*32 +: 32] +
                         uart_tx_fmt_drop_cnt[U_CH*32 +: 32] +
                         d8_drop_cnt[U_CH*32 +: 32];
+                end else if (U_ID == 8) begin : g_parity_err
+                    assign cnt_src_value[s_i*32 +: 32] = uart_parity_err_cnt[U_CH*32 +: 32];
+                end else if (U_ID == 9) begin : g_frame_err
+                    assign cnt_src_value[s_i*32 +: 32] = uart_frame_err_cnt[U_CH*32 +: 32];
+                end else if (U_ID == 10) begin : g_overrun_err
+                    assign cnt_src_value[s_i*32 +: 32] = uart_overrun_err_cnt[U_CH*32 +: 32];
+                end else if (U_ID == 11) begin : g_break_err
+                    assign cnt_src_value[s_i*32 +: 32] = uart_break_err_cnt[U_CH*32 +: 32];
                 end else begin : g_rsv
                     assign cnt_src_value[s_i*32 +: 32] = 32'd0;
                 end
@@ -413,7 +456,7 @@ module gateway_data_path (
     assign dp_drop_cnt = dm2_drop0_cnt + dm2_drop1_cnt + m2i_err_cnt + enc_err_cnt + d8_drop_sum;
 
     cnt_aggregator #(
-        .C_SRC_NUM (76)
+        .C_SRC_NUM (108)
     ) u_cnt_agg (
         .sys_clk          (sys_clk),           // 125M 统一时钟
         .sys_rst_n        (sys_rst_n),         // 低有效复位

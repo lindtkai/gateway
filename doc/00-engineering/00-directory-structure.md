@@ -101,7 +101,7 @@
 
 **不放什么**：testbench、仿真专用模型、纯第三方代码。
 
-**当前清单（PRB-031）**：寄存器/解码 `axi_lite_decoder.v`、`reg_ctrl.v`、`uart_ip_reg_array.v`，公共 2048B 缓存 `core_sync_fifo.v`，汇聚与选路 `internal_mux8.v`、`ch_select.v`、`internal_mux2.v`、`data_demux8.v`，封装解包 `eth_pkt_encap.v`、`gmii_encap.v`、`gmii_mux2.v`、`gmii_demux2.v`、`gmii_to_internal.v`，统计汇总 `cnt_aggregator.v`，全链集成 `gateway_data_path.v`，全局参数 `project_params.vh`。
+**当前清单（PRB-032）**：寄存器/解码 `axi_lite_decoder.v`、`reg_ctrl.v`、`uart_ip_reg_array.v`，公共 2048B 缓存 `core_sync_fifo.v`，汇聚与选路 `internal_mux8.v`、`ch_select.v`、`internal_mux2.v`、`data_demux8.v`，封装解包 `eth_pkt_encap.v`（8 目的遍历查表）、`gmii_encap.v`、`gmii_mux2.v`、`gmii_demux2.v`、`gmii_to_internal.v`，统计汇总 `cnt_aggregator.v`（108 路），全链集成 `gateway_data_path.v`，全局参数 `project_params.vh`。
 
 **要求**：必须可综合、无延迟语句（`#10`）、无 `initial`（FPGA 上仅限寄存器初值这种固件明确支持的用法）、复位策略统一。
 

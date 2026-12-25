@@ -125,7 +125,7 @@ module uart_payload_hdr (
     end
 
     sync_fifo #(
-    .C_DATA_WIDTH (8)   // 内部格式字节宽度
+    .C_DATA_WIDTH (8),  // 内部格式字节宽度
     .C_ADDR_WIDTH (11)  // 2048B 缓存深度（DEC-13）
     ) u_content_fifo (
     .clk      (sys_clk),                // 125M 统一时钟

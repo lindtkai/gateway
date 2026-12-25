@@ -41,6 +41,7 @@ module internal_mux8 (
     input  wire         out_ready,  // 下游通道选择就绪，逐字节背压
     output wire [7:0]   data_out,   // 汇聚后单路内部格式数据
     output wire [2:0]   ctrl_out,   // 汇聚后 {sof,eof,valid}
+    output wire [2:0]   active_ch,  // 当前仲裁输出源通道 0..7，供源端口动态选择
     output wire [31:0]  frame_cnt   // 出口总帧计数，32 位回绕
     );
 
@@ -74,6 +75,7 @@ module internal_mux8 (
     assign data_out   = cur_word[7:0];                       // 输出 8bit 数据
     assign ctrl_out   = {cur_word[9], cur_word[8], cur_rd};  // 输出 sof/eof/valid
     assign ack_out    = rd_en;                               // 读出脉冲作为入口应答
+    assign active_ch  = cur_ch;                              // 当前源通道供源端口索引
     assign frame_cnt  = frame_cnt_r;                         // 输出出口帧计数
 
     /*
