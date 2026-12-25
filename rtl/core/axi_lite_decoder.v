@@ -6,15 +6,18 @@
 功能      : 按 32bit 绝对地址高位片选用户表窗口与 UART IP 窗口，向下游输出
             单套 AXI 总线与 2bit 片选 m_sel；未定义地址返回 SLVERR
 创建日期  : 2026-12-24 21:00
-最后修改  : 2026-12-25 16:10
+最后修改  : 2026-12-25 22:15
 语言      : Verilog-2005
-版本      : v2.0
+版本      : v2.1
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
 v1.0  2026-12-24 21:00  lindt  创建，按《寄存器手册》v5.0 实现 m0/m1 双下游接口
 v2.0  2026-12-25 16:10  lindt  PRB-035 按用户口径改为按地址高位片选 + 单套下游 AXI
                               总线，从机按 m_sel 门控响应，解码器集中合并响应与 SLVERR
+v2.1  2026-12-25 22:15  lindt  PRB-039 IDLE 拍 m_sel 改按当前有效事务通道选择，
+                              避免写地址残留片选阻塞读；b_resp_sel/r_resp_sel
+                              显式声明 [1:0]，避免 Vivado 2018.3 推断成 1bit 截掉 SLVERR
 =============================================================================
 */
 /*
@@ -30,7 +33,9 @@ v2.0  2026-12-25 16:10  lindt  PRB-035 按用户口径改为按地址高位片选 + 单套下游 A
    本阶段未实现返回 SLVERR（DEC-41/42）。
 3. 片选锁存：AXI 允许地址握手后主机在下一拍改变 awaddr/araddr，而响应通道
    落后于地址握手，因此必须在握手拍锁存 wr_sel/rd_sel；m_sel 在响应拍输出
-   锁存值，从机的 ready/valid 门控与解码器响应合并均使用同一锁存片选。
+   锁存值，从机的 ready/valid 门控与解码器响应合并均使用同一锁存片选。IDLE
+   拍按当前有效通道（AW/W 或 AR）选片选，避免上一次写地址残留的 aw_sel 误
+   导后续读事务（PRB-039）。
 4. 响应合并：两个从机共享同一套下游请求总线，但各自独立驱动 ready/valid/
    resp/data 回传线（s0 与 s1 两组回传信号），由解码器按 m_sel 选择回传主机；
    未命中时解码器直接给出 ready 与 SLVERR，不把总线交给从机，避免多驱动冲突。
@@ -161,7 +166,8 @@ module axi_lite_decoder #(
 
     assign m_sel = (dec_state == AXI_DEC_STATE_WRITE_RESP) ? wr_sel :
                     (dec_state == AXI_DEC_STATE_READ_RESP)  ? rd_sel :
-                    (aw_sel != C_SEL_ERROR) ? aw_sel : ar_sel;
+                    (s_axi_awvalid && s_axi_wvalid) ? aw_sel :
+                    (s_axi_arvalid) ? ar_sel : C_SEL_ERROR;
 
     always @(posedge s_axi_aclk or negedge s_axi_aresetn) begin
         if (!s_axi_aresetn) begin
@@ -233,9 +239,9 @@ module axi_lite_decoder #(
     wire w_ready_sel  = (aw_sel == C_SEL_USER) ? s0_wready  : s1_wready;
     wire ar_ready_sel = (ar_sel == C_SEL_USER) ? s0_arready : s1_arready;
     wire b_valid_sel  = (wr_sel == C_SEL_USER) ? s0_bvalid  : s1_bvalid;
-    wire b_resp_sel   = (wr_sel == C_SEL_USER) ? s0_bresp   : s1_bresp;
     wire r_valid_sel  = (rd_sel == C_SEL_USER) ? s0_rvalid  : s1_rvalid;
-    wire r_resp_sel   = (rd_sel == C_SEL_USER) ? s0_rresp   : s1_rresp;
+    wire [1:0] b_resp_sel = (wr_sel == C_SEL_USER) ? s0_bresp : s1_bresp;
+    wire [1:0] r_resp_sel = (rd_sel == C_SEL_USER) ? s0_rresp : s1_rresp;
     wire [31:0] r_data_sel = (rd_sel == C_SEL_USER) ? s0_rdata :
                                 (rd_sel == C_SEL_UART) ? s1_rdata : 32'd0;
 

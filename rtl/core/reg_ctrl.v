@@ -8,9 +8,9 @@
 功能      : AXI4-Lite 100M 软件接口、用户拟定寄存器表全地址译码、32 位读清零统计、
             AXI 100M 与内部 125M 间 CDC 及 ICB 四类配置分发接口
 创建日期  : 2026-12-24 21:30
-最后修改  : 2026-12-25 16:10
+最后修改  : 2026-12-25 22:15
 语言      : Verilog-2005
-版本      : v1.1
+版本      : v1.2
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
@@ -19,6 +19,9 @@ v1.0  2026-12-24 21:30  lindt  创建，按《寄存器手册》v5.0 实现本机信息、
                               统计计数与错误分类，以及 ICB 分发接口
 v1.1  2026-12-25 16:10  lindt  PRB-035 改为共享单套 32bit 绝对地址 AXI 总线，
                                 新增 s_axi_sel 片选门控，内部取低 13 位译码
+v1.2  2026-12-25 22:15  lindt  PRB-039 新增 0x1C/0x20 编译期端口数只读能力寄存器
+                                （C_CAN_PORT/C_UART_PORT），125M→100M 应答 CDC
+                                改为翻转位沿检测，消除快时钟单拍脉冲漏采
 =============================================================================
 */
 /*
@@ -180,11 +183,13 @@ module reg_ctrl #(
 
     reg         req_meta;         // 请求同步第一拍，125M
     reg         req_sync;         // 请求同步第二拍，125M
-    reg         resp_meta;        // 应答同步第一拍，100M
-    reg         resp_sync;        // 应答同步第二拍，100M
+    reg         resp_tog_core;    // 125M 应答翻转位，每次请求翻转一次
+    reg         resp_tog_meta;    // 应答翻转位同步第一拍，100M
+    reg         resp_tog_sync;    // 应答翻转位同步第二拍，100M
+    reg         resp_tog_d;       // 应答翻转位延迟拍，100M
+    wire        resp_sync;        // 100M 单拍应答脉冲，翻转沿检测
     reg  [31:0] resp_data_reg;    // 125M 保持的读数据快照
     reg         resp_err_reg;     // 125M 保持的错误标志
-    reg         core_resp_pulse;  // 125M 单拍应答脉冲
 
     reg  [15:0] flat_idx;         // 扁平寄存器文件写/读索引
     reg         addr_valid;       // 当前偏移是否属于已定义地址
@@ -287,29 +292,39 @@ module reg_ctrl #(
     // 4. AXI 100M 与核心 125M 间 CDC（双寄存器同步 + 握手）
     //-------------------------------------------------------------------------
     /*
-    请求脉冲由 100M 打两拍进入 125M；核心执行后给出单拍 core_resp_pulse，
-    再由 125M 打两拍回到 100M。地址/数据在请求发出至应答返回期间由 100M 保持，
-    响应数据在下一笔请求到达前由 125M 保持，避免跨时钟域多信号采样偏斜。
+    请求脉冲由 100M 打两拍进入 125M；核心域每次执行翻转一次 resp_tog_core，
+    翻转位经两拍同步到 100M 后做沿检测生成单拍 resp_sync。
+    125M 快于 100M，核心域单拍脉冲可能被 100M 漏采，故采用翻转位 CDC，
+    保证每笔请求恰得一个应答脉冲（PRB-039）。地址/数据在请求发出至应答返回
+    期间由 100M 保持，响应数据在下一笔请求到达前由 125M 保持。
     */
     always @(posedge clk_core or negedge rst_core_n) begin
         if (!rst_core_n) begin
-            req_meta <= 1'b0;
-            req_sync <= 1'b0;
+            req_meta      <= 1'b0;
+            req_sync      <= 1'b0;
+            resp_tog_core <= 1'b0;
         end else begin
             req_meta <= axi_req_pulse;
             req_sync <= req_meta;
+            if (req_sync) begin
+                resp_tog_core <= ~resp_tog_core; // 每笔核心请求翻转一次
+            end
         end
     end
 
     always @(posedge s_axi_aclk or negedge s_axi_aresetn) begin
         if (!s_axi_aresetn) begin
-            resp_meta <= 1'b0;
-            resp_sync <= 1'b0;
+            resp_tog_meta <= 1'b0;
+            resp_tog_sync <= 1'b0;
+            resp_tog_d    <= 1'b0;
         end else begin
-            resp_meta <= core_resp_pulse;
-            resp_sync <= resp_meta;
+            resp_tog_meta <= resp_tog_core;
+            resp_tog_sync <= resp_tog_meta;
+            resp_tog_d    <= resp_tog_sync;
         end
     end
+
+    assign resp_sync = resp_tog_sync ^ resp_tog_d; // 翻转沿生成单拍应答
 
     //-------------------------------------------------------------------------
     // 5. 125M 域地址译码
@@ -337,6 +352,12 @@ module reg_ctrl #(
                     8'h10: begin flat_idx = C_IDX_LOCAL_IP; addr_valid = 1'b1; end
                     8'h14: begin flat_idx = C_IDX_CAN_BCAST; addr_valid = 1'b1; end
                     8'h18: begin flat_idx = C_IDX_UART_BCAST; addr_valid = 1'b1; end
+                    /*
+                     0x1c/0x20 为编译期端口数只读能力寄存器（C_CAN_PORT / C_UART_PORT），
+                     由 parameter 直出，不占用 reg_file 存储，软件写访问返回 SLVERR。
+                    */
+                    8'h1c: begin flat_idx = 16'd0; addr_valid = 1'b1; addr_readonly = 1'b1; end
+                    8'h20: begin flat_idx = 16'd0; addr_valid = 1'b1; addr_readonly = 1'b1; end
                     default: begin
                         if (axi_req_addr[7:2] >= 6'h0c && axi_req_addr[7:2] <= 6'h17) begin
                             flat_idx = C_IDX_GCNT_BASE + (axi_req_addr[7:2] - 6'h0c); // 0x030 起全局逻辑
@@ -586,7 +607,6 @@ module reg_ctrl #(
 
     always @(posedge clk_core or negedge rst_core_n) begin
         if (!rst_core_n) begin
-            core_resp_pulse <= 1'b0; // 单拍应答脉冲默认拉低
             resp_data_reg   <= 32'd0;
             resp_err_reg    <= 1'b0;
             for (init_i = 0; init_i < C_REG_FILE_DEPTH; init_i = init_i + 1) begin
@@ -624,7 +644,6 @@ module reg_ctrl #(
                 reg_file[C_IDX_UART_BASE + init_i * 20 + 7] <= 32'd512000; // 帧间隔 4.096ms@125M（DEC-3
             end
         end else begin
-            core_resp_pulse <= 1'b0; // 单拍应答脉冲默认拉低
             if (cnt_event_valid) begin // 统计事件按目标与编号累加
                 // CNT 事件累加：全局 12 项、每通道 8 项统计与 4 项错误分类
                 if (cnt_event_target == 5'd16) begin
@@ -650,7 +669,6 @@ module reg_ctrl #(
                 end
             end
             if (req_sync) begin // 同步后请求在核心域执行
-                core_resp_pulse <= 1'b1;
                 resp_err_reg    <= 1'b0;
                 resp_data_reg   <= 32'd0;
                 if (!addr_valid || (axi_req_rw && addr_readonly)) begin
@@ -695,6 +713,8 @@ module reg_ctrl #(
                     endcase
                 end else if (axi_req_rw == 1'b0) begin
                     resp_data_reg <= (axi_req_addr == 13'd0) ? C_GATEWAY_VERSION :
+                                    (axi_req_addr == 13'h001c) ? C_CAN_PORT[31:0] :
+                                    (axi_req_addr == 13'h0020) ? C_UART_PORT[31:0] :
                                     reg_file[flat_idx];
                     if (addr_read_clear) begin
                         reg_file[flat_idx] <= 32'd0;

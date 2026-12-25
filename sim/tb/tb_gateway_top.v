@@ -5,14 +5,17 @@
 功能      : 产生三路时钟与复位、校验 AXI 地址窗口译码与寄存器读写、
             验证 UART 物理引脚到接收字节计数的顶层连线与空闲安全态
 创建日期  : 2026-12-25 15:40
-最后修改  : 2026-12-25 15:40
+最后修改  : 2026-12-25 22:15
 语言      : Verilog-2005
-版本      : v1.0
+版本      : v1.1
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
 v1.0  2026-12-25 15:40  lindt  按 PRB-034 新建顶层 testbench，放于 sim/tb/，
                               覆盖 DEC-36/40/41/46 顶层地址与 UART 通路验证
+v1.1  2026-12-25 22:15  lindt  PRB-039 新增 0x1C/0x20 端口数只读读回与写保护断言；
+                              AXI 主机改在时钟沿后 #1 驱动并持续保持 bready/rready，
+                              消除与解码器片选及响应握手之间的 delta 竞争
 =============================================================================
 */
 /*
@@ -23,9 +26,9 @@ v1.0  2026-12-25 15:40  lindt  按 PRB-034 新建顶层 testbench，放于 sim/tb/，
 2. AXI4-Lite 主机任务：axi_write 与 axi_read 按单拍 AW/W/AR 握手实现，
    等待 bvalid/rvalid 后取回响应码与读数据，覆盖用户表窗口、
    UART IP 窗口与未定义窗口，校验 OKAY 与 SLVERR（DEC-36/41）。
-3. 回归项：版本号 0xA1010101、模式寄存器读写、本机 IP 读写、
-   只读寄存器写保护、CAN 窗口未实现 SLVERR、UART IP 版本读回、
-   8N1 字节流经 uart_rxd[0] 注入后接收字节计数为 4 且无丢包。
+3. 回归项：版本号 0xA1010101、0x1C/0x20 端口数只读读回与写保护、
+   模式寄存器读写、本机 IP 读写、只读寄存器写保护、CAN 窗口未实现 SLVERR、
+   UART IP 版本读回、8N1 字节流经 uart_rxd[0] 注入后接收字节计数为 4 且无丢包。
 4. 自检口径：逐项比对期望值并累计 err_cnt，末尾打印 PASS/FAIL 与 $finish；
    后续 CAN 侧实现后只需在本测试台追加 CAN 窗口与 GMII 帧激励。
 5. 本机未安装 iverilog/Verilator/ModelSim，回归需在具备仿真器的环境执行。
@@ -46,6 +49,8 @@ module tb_gateway_top;
     localparam [31:0]  C_REG_VER     = 32'h4000_0000;   // 用户表版本只读
     localparam [31:0]  C_REG_MODE    = 32'h4000_0004;   // 网关模式寄存器
     localparam [31:0]  C_REG_IP      = 32'h4000_0010;   // 本机源 IP 寄存器
+    localparam [31:0]  C_REG_CANPORT  = 32'h4000_001C;  // CAN 端口数只读
+    localparam [31:0]  C_REG_UARTPORT = 32'h4000_0020;  // 串口端口数只读
     localparam [31:0]  C_CAN_WIN     = 32'h4000_4000;   // CAN 窗口暂未实现
     localparam [31:0]  C_UART_VER    = 32'h4002_4000;   // 串口 1 IP 版本寄存器
     localparam [31:0]  C_UART_RXCNT  = 32'h4002_4074;   // 串口 1 接收字节计数
@@ -282,6 +287,7 @@ module tb_gateway_top;
         output [1:0]  resp
         ); begin
         @(posedge s_axi_aclk);
+        #1; // 时钟沿后驱动，避免与 DUT 组合片选 aw_sel 形成 delta 竞争
         s_axi_awaddr  = addr;
         s_axi_awprot  = 3'b000;
         s_axi_awvalid = 1'b1;
@@ -298,10 +304,14 @@ module tb_gateway_top;
             @(posedge s_axi_aclk);
         end
         resp          = s_axi_bresp;
+        #1;
         s_axi_awvalid = 1'b0;
         s_axi_wvalid  = 1'b0;
         @(posedge s_axi_aclk);
-        s_axi_bready  = 1'b0;
+        /*
+         bready 保持为 1：不能在响应握手同一拍用阻塞赋值拉低，
+         否则与解码器状态机采样形成竞争，导致解码器漏采握手而停在 WRITE_RESP。
+        */
     end
     endtask
 
@@ -314,6 +324,7 @@ module tb_gateway_top;
         output [1:0]  resp
         ); begin
         @(posedge s_axi_aclk);
+        #1; // 时钟沿后驱动，避免与 DUT 组合片选 ar_sel 形成 delta 竞争
         s_axi_araddr  = addr;
         s_axi_arprot  = 3'b000;
         s_axi_arvalid = 1'b1;
@@ -328,9 +339,14 @@ module tb_gateway_top;
         end
         rdata         = s_axi_rdata;
         resp          = s_axi_rresp;
+        #1;
         s_axi_arvalid = 1'b0;
-        s_axi_rready  = 1'b0;
         @(posedge s_axi_aclk);
+        /*
+         rready 保持为 1：不能在 rvalid 握手同一拍用阻塞赋值拉低，
+         否则与解码器状态机采样形成竞争，导致解码器漏采握手而停在 READ_RESP，
+         后续所有读事务都会挂在 arready=0。
+        */
     end
     endtask
 
@@ -358,7 +374,7 @@ module tb_gateway_top;
     task check_value (
         input [31:0] actual,
         input [31:0] expect,
-        input [127:0] tag
+        input [255:0] tag
         ); begin
         if (actual !== expect) begin
             err_cnt = err_cnt + 1;
@@ -423,6 +439,10 @@ module tb_gateway_top;
         */
         axi_read(C_REG_VER, rd_data, axi_resp);
         check_value({axi_resp, rd_data}, {C_RESP_OKAY, C_VERSION}, "user version");
+        axi_read(C_REG_CANPORT, rd_data, axi_resp);
+        check_value({axi_resp, rd_data}, {C_RESP_OKAY, 32'd8}, "can port count");
+        axi_read(C_REG_UARTPORT, rd_data, axi_resp);
+        check_value({axi_resp, rd_data}, {C_RESP_OKAY, 32'd8}, "uart port count");
         axi_write(C_REG_MODE, 32'd2, axi_resp);
         check_value({30'd0, axi_resp}, 32'd0, "mode write resp");
         axi_read(C_REG_MODE, rd_data, axi_resp);
@@ -436,6 +456,10 @@ module tb_gateway_top;
         */
         axi_write(C_REG_VER, 32'd0, axi_resp);
         check_value({30'd0, axi_resp}, {30'd0, C_RESP_ERROR}, "readonly write");
+        axi_write(C_REG_CANPORT, 32'd0, axi_resp);
+        check_value({30'd0, axi_resp}, {30'd0, C_RESP_ERROR}, "can port readonly");
+        axi_write(C_REG_UARTPORT, 32'd0, axi_resp);
+        check_value({30'd0, axi_resp}, {30'd0, C_RESP_ERROR}, "uart port readonly");
         axi_read(C_CAN_WIN, rd_data, axi_resp);
         check_value({axi_resp, rd_data}, {C_RESP_ERROR, 32'd0}, "can win slverr");
         /*
