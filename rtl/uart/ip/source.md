@@ -26,7 +26,7 @@
 
 | 来源 | 调用 | 处理方式 |
 | --- | --- | --- |
-| `rtl/uart/clk_generator.v` | `BUFG`（`BUFG_inst1`/`BUFG_inst2`） | Xilinx 原语，无 `.xci` 配置文件，随 `rtl/uart/` 移植；DEC-44 起 `axi_eth2uart.v` 在 `C_SYNC_MODE=0` 时不例化 `clk_generator` |
+| `rtl/uart/src/clk_generator.v` | `BUFG`（`BUFG_inst1`/`BUFG_inst2`） | Xilinx 原语，无 `.xci` 配置文件，随 `rtl/uart/` 移植；DEC-44 起 `axi_eth2uart.v` 在 `C_SYNC_MODE=0` 时不例化 `clk_generator` |
 | `C:/Users/lindt/Desktop/can` | 无 `.xci`/`.xcix` 文件 | CAN 工程为纯 RTL（含少量 VHDL 与 XPM CDC 调用），无独立 Xilinx IP 配置可迁移；CAN 侧按 DEC-42 由规范重写 RTL 实现 |
 
 ## 三、使用约束
@@ -40,7 +40,7 @@
 
 | 文件 | 参数化能力 | 例化位置 | 作用 |
 | --- | --- | --- | --- |
-| `async_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，格雷码指针 CDC | `rtl/uart/asy_uart_rx.v`（2 处） | 8bit×2048B 接收字节缓存、11bit×64 帧长缓存，替代老 Xilinx `rx_data_fifo`/`rx_length_fifo` |
-| `sync_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，共同时钟 | `rtl/uart/asy_uart_tx.v`（1 处） | 8bit×2048B 发送缓存，替代老 Xilinx `tx_fifo` |
+| `async_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，格雷码指针 CDC | `rtl/uart/src/asy_uart_rx.v`（2 处） | 8bit×2048B 接收字节缓存、11bit×64 帧长缓存，替代老 Xilinx `rx_data_fifo`/`rx_length_fifo` |
+| `sync_fifo.v` | `C_DATA_WIDTH`、`C_ADDR_WIDTH`，共同时钟 | `rtl/uart/src/asy_uart_tx.v`（1 处） | 8bit×2048B 发送缓存，替代老 Xilinx `tx_fifo` |
 
 两者目前仅由 UART 子系统使用，故按「UART 用到的 IP 统一归置 `rtl/uart/ip/`」就近存放；若后续其他子系统复用，再按目录规范升回 `rtl/common/`。

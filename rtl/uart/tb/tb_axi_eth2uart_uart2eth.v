@@ -106,7 +106,7 @@ module tb_axi_eth2uart_uart2eth;
         开关是悬空假开关，本台不再例化同步时钟发生器；
      2) PRB-023 按 DEC-42 删除 C_PIF_TYPE_GMII_AXIS 参数与所有 s_axis/m_axis、
         s_mac/d_mac 端口，DUT 只有 GMII 物理接口，端口映射必须与
-        rtl/uart/axi_eth2uart.v 声明逐一对齐；
+        rtl/uart/src/axi_eth2uart.v 声明逐一对齐；
      3) DUT 内部 eth_rx_uart_tx 与 uart_rx_eth_tx 共用同一 gmii_clk，
         asy_uart_rx 的 rx_fifo_clk 也接 gmii_clk，避免额外跨时钟域。
     */

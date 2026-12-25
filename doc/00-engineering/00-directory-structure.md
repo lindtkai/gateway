@@ -87,7 +87,7 @@
 
 ### `rtl/top/` — 顶层
 
-**放什么**：整个设计或某个子系统的顶层文件，只做**端口定义 + 子模块例化 + 连线和 IO 原语（IBUF/OBUF/MMCM）例化**。一个工程通常只有一两个文件。
+**放什么**：整个设计或某个子系统的顶层文件，只做**端口定义 + 子模块例化 + 连线和 IO 原语（IBUF/OBUF/MMCM）例化**。一个工程通常只有一两个文件。当前已落地 `rtl/top/gateway_top.v`（AXI4-Lite 配置顶层，例化解码器、寄存器控制与 UART IP 窗口；CAN 侧按用户要求本阶段暂不实现）。
 
 **不放什么**：任何功能逻辑（计数器、状态机、FIFO 读写控制）——那些属于 `rtl/core/`。顶层一旦有逻辑，综合报告里的层级就失去意义，也无法单独复用。
 
@@ -114,6 +114,14 @@
 **与 `rtl/core/` 的区别**：`core/` 是"这个项目要做什么"，`common/` 是"任何项目都可能用到什么"。放进来的东西应当能独立单元测试，且不依赖 `core/` 里任何模块。
 
 **与 `rtl/lib/` 的区别**：`common/` 是本工程自己写的、可综合的；`rtl/lib/` 是别人写的，或不可综合的参考实现。
+
+---
+
+### `rtl/uart/src/` — UART 子系统规范化移植源码
+
+**放什么**：按 B 方案（DEC-43）从老串口 IP 逐份规范化移植的 13 个 `.v` 源码（`asy_uart_rx.v`、`asy_uart_tx.v`、`axi_eth2uart.v`、`axi_eth2uart_reg.v`、`clk_generator.v`、`dwc_eqos_crc.v`、`eth_rx_top.v`、`eth_rx_uart_tx.v`、`eth_tx_ifs.v`、`eth_tx_top.v`、`frame_tx_asyc.v`、`uart_rx_eth_tx.v`、`udp_chksum_gen.v`），保持原模块名、端口名与寄存器偏移，再在移植文件上落实 A1 改动与 DEC-44/45 口径。
+
+**不放什么**：UART 专用 IP 配置与例化模板（放 `rtl/uart/ip/`）、UART testbench（放 `rtl/uart/tb/`）、仓库外老源码原件（不修改、不入库）。
 
 ---
 
@@ -207,6 +215,7 @@ prj/
 | --- | --- |
 | `prj/script/check_lang.sh` | 只允许 Verilog-2005，禁 SV/VHDL（代码规范 §16 门禁 1） |
 | `prj/script/check_comment_ratio.sh` | 注释率 ≥ 70%（工程规范 §2.1） |
+| `prj/script/check_format.sh` | 缩进、K&R、标点、行宽 ≤100 与连续块行尾注释列对齐（代码规范 §16 门禁 11） |
 | `prj/script/selftest/` | 故意违规的样本，证明门禁会报错 |
 
 **推荐的入口形式**：`prj/script/Makefile` 提供 `make sim`、`make lint`、`make regress`、`make bit` 等目标，内部调用具体工具脚本。工具可替换，入口保持稳定。
