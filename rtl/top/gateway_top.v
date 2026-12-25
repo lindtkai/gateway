@@ -3,12 +3,12 @@
 文件名    : gateway_top.v
 文件说明  : A1 网关顶层封装，接入 AXI4-Lite 解码器、寄存器控制模块与 UART IP
             寄存器窗口；对应《寄存器手册》v5.0 §一、§九与 A1 §3.18
-功能      : 软件配置总线端口、8 路 UART IP 寄存器窗口分发、ICB 配置分发接口，
-            并预留 GMII 与 CAN/UART 数据通路端口
+功能      : 软件配置总线端口、8 路 UART IP 寄存器窗口分发、ICB 配置分发与
+            A1 §1.1/§1.2 全链路 GMII 数据通路集成
 创建日期  : 2026-12-24 22:20
 最后修改  : 2026-12-25 10:00
 语言      : Verilog-2005
-版本      : v1.1
+版本      : v1.2
 作者      : lindt
 -----------------------------------------------------------------------------
 修订记录
@@ -16,6 +16,8 @@ v1.0  2026-12-24 22:20  lindt  创建，按用户要求先完成 top 文件与串口寄存器读写，
                               CAN 部分与数据通路留待后续阶段集成
 v1.1  2026-12-25 10:00  lindt  PRB-030：按 A1 流程图接入 8 路 uart_channel，
                               串口物理链路与内部格式总线接通，GMII 仍保持安全空闲
+v1.2  2026-12-25 10:00  lindt  PRB-031：接入 gateway_data_path 全链，ICB TBL/CNT
+                              与 P5 GMII 收发接通，CAN 侧按用户要求暂缓
 =============================================================================
 */
 /*
@@ -27,13 +29,14 @@ v1.1  2026-12-25 10:00  lindt  PRB-030：按 A1 流程图接入 8 路 uart_channel，
    UART IP 窗口 0x4002_4000~0x4002_BFFF 分发到 8 个老串口 IP 寄存器从接口，
    CAN FD IP 窗口 0x4000_4000~0x4002_3FFF 本阶段返回 SLVERR。
 2. 顶层职责边界：仅做端口定义、子模块例化与连线，不含计数器、状态机或 FIFO
-   等功能逻辑（目录结构说明 §rtl/top/）；8 路 uart_channel 按 A1 §1.1/§1.2 流程图
-   接入，未例化以太网封装/解包的 GMII 输出仍显式接安全空闲电平。
+   等功能逻辑（目录结构说明 §rtl/top/）；8 路 uart_channel 与 gateway_data_path
+   按 A1 §1.1/§1.2 流程图接入，P5 GMII 收发全链已接通，CAN 侧暂缓。
 3. 时钟域：AXI 配置接口 s_axi_aclk 为 100M（DEC-36），reg_ctrl.v 内部的
    125M 核心域由 clk_core 提供（DEC-11/DEC-13），两域间 CDC 收敛在 reg_ctrl.v；
-   GMII 数据通路待以太网封装/解包实现后再接入，当前保持安全空闲。
-4. ICB 分发：reg_ctrl.v 输出的 CFG/TBL/RLY 与输入的 CNT 事件接口在顶层引出，
-   供后续 18 个 A1 模块（§3.1~§3.17）接入；CAN 侧按 DEC-42 重写后再挂接。
+   GMII 与内部数据通路统一运行在 clk_core 125M（DEC-11）。
+4. ICB 分发：reg_ctrl.v 输出的 CFG/TBL/RLY 送入 gateway_data_path，
+   数据通路发起的 TBL 查表与 CNT 统计事件回送 reg_ctrl.v 集中累计；
+   CAN 侧按 DEC-42 重写后再挂接同一内部格式总线。
 */
 module gateway_top #(
     parameter integer C_CAN_PORT = 8,
@@ -66,16 +69,18 @@ module gateway_top #(
     output wire                  s_axi_rvalid,   // AXI 主机 读数据有效
     input  wire                  s_axi_rready,   // AXI 主机 读数据就绪
     /*
-    GMII 端口（P5 网口，A1 §3.8/§3.11）：预留给后续以太网封装与解包数据通路。
+    GMII 端口（P5 网口，A1 §3.8/§3.11）：已接入 §3.9 发送汇聚与 §3.10 接收解析。
     */
-    input  wire                  gmii_clk,    // GMII 接收时钟，预留
-    input  wire                  gmii_rst_n,  // GMII 低有效复位，预留
-    input  wire  [7:0]           gmii_rxd,    // GMII 接收数据，预留
-    input  wire                  gmii_rx_dv,  // GMII 接收有效，预留
-    input  wire                  gmii_rx_er,  // GMII 接收错误，预留
-    output wire  [7:0]           gmii_txd,    // GMII 发送数据，空闲为 0
-    output wire                  gmii_tx_en,  // GMII 发送使能，空闲为 0
-    output wire                  gmii_tx_er,  // GMII 发送错误，空闲为 0
+    input  wire                  gmii_clk,     // GMII 接收时钟，来自 P5 PHY
+    input  wire                  gmii_rst_n,   // GMII 低有效复位，来自 P5 PHY
+    input  wire  [7:0]           gmii_rxd,     // GMII 接收数据
+    input  wire                  gmii_rx_dv,   // GMII 接收有效
+    input  wire                  gmii_rx_er,   // GMII 接收错误
+    input  wire                  gmii_rx_sof,  // P5 MAC 提供的接收帧首
+    input  wire                  gmii_rx_eof,  // P5 MAC 提供的接收帧尾
+    output wire  [7:0]           gmii_txd,     // GMII 发送数据
+    output wire                  gmii_tx_en,   // GMII 发送使能
+    output wire                  gmii_tx_er,   // GMII 发送错误
     /*
     8 路 UART 物理引脚与方向使能：DEC-45 下 RS-422 固定全双工，RS-485 半双工自动方向。
     */
@@ -85,12 +90,12 @@ module gateway_top #(
     */
     input  wire  [63:0] ptp_ts,                              // PTP 时间戳，供 §3.15 格式转换打时标
     input  wire         ptp_ts_valid,                        // PTP 时间戳有效
-    input  wire  [C_UART_PORT*8-1:0]  rx_internal_data,      // 1 分 8 输出内部格式数据
-    input  wire  [C_UART_PORT*3-1:0]  rx_internal_ctrl,      // 1 分 8 输出 {sof,eof,valid}
-    input  wire  [C_UART_PORT-1:0]    tx_internal_ready,     // 8 合 1 模块逐通道就绪
+    output wire  [C_UART_PORT*8-1:0]  rx_internal_data,      // 1 分 8 输出内部格式数据
+    output wire  [C_UART_PORT*3-1:0]  rx_internal_ctrl,      // 1 分 8 输出 {sof,eof,valid}
+    output wire  [C_UART_PORT-1:0]    tx_internal_ready,     // 8 合 1 模块逐通道就绪
     output wire  [C_UART_PORT*8-1:0]  tx_internal_data,      // 填包头后内部格式数据
     output wire  [C_UART_PORT*3-1:0]  tx_internal_ctrl,      // 填包头后 {sof,eof,valid}
-    output wire  [C_UART_PORT-1:0]    rx_internal_ready,     // 给 1 分 8 的帧边界背压
+    input  wire  [C_UART_PORT-1:0]    rx_internal_ready,     // 给 1 分 8 的帧边界背压
     output wire  [C_UART_PORT*32-1:0] uart_rx_fmt_drop_cnt,  // §3.15 整帧丢弃计数
     output wire  [C_UART_PORT*32-1:0] uart_hdr_drop_cnt,     // 数据填包头丢弃计数
     output wire  [C_UART_PORT*32-1:0] uart_tx_fmt_drop_cnt,  // §3.16 整帧丢弃计数
@@ -99,14 +104,14 @@ module gateway_top #(
     output wire  [C_UART_PORT-1:0] uart_tx_enable,           // 8 路发送方向使能，空闲关闭
     output wire  [C_UART_PORT-1:0] uart_rx_enable,           // 8 路接收方向使能，空闲关闭
     /*
-    ICB TBL/CNT 输入：由后续数据通路在 125M 域发起查表与统计事件上报。
+    ICB TBL/CNT 输出：由 gateway_data_path 在 125M 域发起查表与统计事件上报。
     */
-    input  wire                  tbl_req_valid,                  // ICB 查表请求有效，125M
-    input  wire  [6:0]           tbl_req_index,                  // ICB 查表项编号 0..127
-    input  wire                  cnt_event_valid,                // ICB 统计事件有效，125M
-    input  wire  [4:0]           cnt_event_target,               // 0..7=CAN 8..15=串口 16=全局
-    input  wire  [3:0]           cnt_event_id,                   // 统计计数器编号 0..11
-    input  wire  [31:0]          cnt_event_value,                // 帧数或字节数增量
+    output wire                  tbl_req_valid,     // ICB 查表请求有效，125M
+    output wire  [6:0]           tbl_req_index,     // ICB 查表项编号 0..127
+    output wire                  cnt_event_valid,   // ICB 统计事件有效，125M
+    output wire  [4:0]           cnt_event_target,  // 0..7=CAN 8..15=串口 16=全局
+    output wire  [3:0]           cnt_event_id,      // 统计计数器编号 0..11
+    output wire  [31:0]          cnt_event_value,   // 帧数或字节数增量
     /*
     ICB CFG/TBL/RLY 输出：125M 域集中保持的配置向量与转发表/中继表查表结果。
     */
@@ -194,17 +199,6 @@ module gateway_top #(
     wire [1:0]     dec_m1_rresp;    // UART IP 从口 1 读响应码
     wire           dec_m1_rvalid;   // UART IP 从口 1 读数据有效
     wire           dec_m1_rready;   // UART IP 从口 1 读数据就绪
-
-    //-------------------------------------------------------------------------
-    // 2. 未例化数据通路的物理输出安全态
-    //-------------------------------------------------------------------------
-    /*
-    GMII 与 UART 发送/方向使能在数据通路例化前保持空闲电平：
-    串口 TX 空闲为高，方向使能关闭，GMII 发送关闭，避免板上误发有效帧。
-    */
-    assign gmii_txd        = 8'd0; // 数据通路未例化，保持空闲
-    assign gmii_tx_en      = 1'b0;
-    assign gmii_tx_er      = 1'b0;
 
     //-------------------------------------------------------------------------
     // 3. AXI4-Lite 地址解码器（1→2）
@@ -420,5 +414,54 @@ module gateway_top #(
             );
         end
     endgenerate
+
+    //-------------------------------------------------------------------------
+    // 7. A1 §1.1/§1.2 全链路数据通路（PRB-031）
+    //-------------------------------------------------------------------------
+    /*
+     发送方向：8 路串口内部格式 -> 8 合 1 -> 通道选择 -> 2 合 1 ->
+     以太网报文封装 -> GMII 封装 -> GMII 2 合 1 -> P5 网口。
+     接收方向：P5 网口 -> GMII 1 分 2 -> GMII 转内部格式 -> 1 分 8 -> 8 路串口发送。
+     ICB TBL 查表与 CNT 统计事件由数据通路发起，在 reg_ctrl 中集中译码累计。
+    */
+    gateway_data_path u_data_path (
+        .sys_clk               (clk_core),                  // 125M 核心时钟
+        .sys_rst_n             (rst_core_n),                // 核心域低有效复位
+        .cfg_gateway_mode      (cfg_gateway_mode),          // 全局互斥模式
+        .cfg_local_mac         (cfg_local_mac),             // 本机 MAC
+        .cfg_local_ip          (cfg_local_ip),              // 本机 IP
+        .cfg_uart_src_port     (cfg_uart_src_port),         // 8 路串口源端口
+        .cfg_can_src_port      (cfg_can_src_port),          // 8 路 CAN 源端口
+        .cfg_uart_match_mode   (cfg_uart_match_mode),       // 解包方式配置
+        .tx_internal_data      (tx_internal_data),          // 8 路填包头后数据
+        .tx_internal_ctrl      (tx_internal_ctrl),          // 8 路帧边界控制
+        .tx_internal_ready     (tx_internal_ready),         // 8 合 1 逐路就绪
+        .rx_internal_data      (rx_internal_data),          // 1 分 8 输出数据
+        .rx_internal_ctrl      (rx_internal_ctrl),          // 1 分 8 输出控制
+        .rx_internal_ready     (rx_internal_ready),         // 串口链逐路就绪
+        .uart_recv_byte_cnt    (uart_ip_receive_byte_cnt),  // 8 路接收字节计数
+        .uart_send_byte_cnt    (uart_ip_send_byte_cnt),     // 8 路发送字节计数
+        .uart_rx_fmt_drop_cnt  (uart_rx_fmt_drop_cnt),      // 8 路接收格式丢包
+        .uart_hdr_drop_cnt     (uart_hdr_drop_cnt),         // 8 路填包头丢包
+        .uart_tx_fmt_drop_cnt  (uart_tx_fmt_drop_cnt),      // 8 路发送格式丢包
+        .gmii_rxd              (gmii_rxd),                  // P5 接收数据
+        .gmii_rx_dv            (gmii_rx_dv),                // P5 接收有效
+        .gmii_rx_er            (gmii_rx_er),                // P5 接收错误
+        .gmii_rx_sof           (gmii_rx_sof),               // P5 接收帧首
+        .gmii_rx_eof           (gmii_rx_eof),               // P5 接收帧尾
+        .gmii_txd              (gmii_txd),                  // P5 发送数据
+        .gmii_tx_en            (gmii_tx_en),                // P5 发送有效
+        .gmii_tx_er            (gmii_tx_er),                // P5 发送错误
+        .tbl_req_valid         (tbl_req_valid),             // ICB 查表请求
+        .tbl_req_index         (tbl_req_index),             // ICB 表项编号
+        .tbl_rsp_data          (tbl_rsp_data),              // ICB 表项响应
+        .cnt_event_valid       (cnt_event_valid),           // ICB 统计事件
+        .cnt_event_target      (cnt_event_target),          // ICB 目标编号
+        .cnt_event_id          (cnt_event_id),              // ICB 计数器编号
+        .cnt_event_value       (cnt_event_value),           // ICB 增量值
+        .dp_tx_frame_cnt       (),                          // 出口帧计数观测留空
+        .dp_rx_frame_cnt       (),                          // 入口帧计数观测留空
+        .dp_drop_cnt           ()                           // 全链丢包观测留空
+    );
 
 endmodule

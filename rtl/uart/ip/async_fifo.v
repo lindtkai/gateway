@@ -17,8 +17,8 @@ v1.0  2026-12-24 18:30  lindt  创建，替代老源码对 Xilinx FIFO IP 的直接依赖
 */
 
 module async_fifo #(
-    parameter integer C_DATA_WIDTH = 8,  // 数据位宽：8=字节流，32=CAN 字
-    parameter integer C_ADDR_WIDTH = 11  // 地址位宽：11 对应 2048 深度
+    parameter integer C_DATA_WIDTH = 8,   // 数据位宽：8=字节流，32=CAN 字
+    parameter integer C_ADDR_WIDTH = 11;  // 地址位宽：11 对应 2048 深度
     )(
     input wire wr_clk,                           // 写时钟域
     input wire wr_rst_n,                         // 写域复位，低有效

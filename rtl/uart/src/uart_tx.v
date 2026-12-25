@@ -51,8 +51,8 @@ module uart_tx (
      写字节状态编码：IDLE 等待帧首 sof，BYTE 逐字节写入底层 2048B 发送缓存，
      遇到 eof 回到 IDLE 并释放帧边界背压。
     */
-    localparam [1:0] UART_TX_STATE_IDLE = 2'd0  // 等待帧首 sof
-    localparam [1:0] UART_TX_STATE_BYTE = 2'd1  // 逐字节写入发送缓存
+    localparam [1:0] UART_TX_STATE_IDLE = 2'd0;// 等待帧首 sof
+    localparam [1:0] UART_TX_STATE_BYTE = 2'd1;// 逐字节写入发送缓存
 
     wire        in_valid;    // 输入有效位
     wire        in_sof;      // 输入帧首指示

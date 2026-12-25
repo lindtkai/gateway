@@ -48,19 +48,19 @@ module uart_payload_hdr (
     /*
      数据头常量：F2 为串口通道标识（A1 附.2），n=1 表示本帧仅封装 1 条串口内容。
     */
-    localparam [7:0] C_HDR_CHANNEL_UART = 8'hF2     // A1 附.2 串口通道标识 F2
-    localparam [7:0] C_HDR_MSG_COUNT    = 8'h01     // 单帧封装 1 条串口内容
-    localparam [15:0] C_MAX_CONTENT_LEN = 16'd1450  // 10B 头 + 1440B 数据（DEC-12）
+    localparam [7:0] C_HDR_CHANNEL_UART = 8'hF2;     // A1 附.2 串口通道标识 F2
+    localparam [7:0] C_HDR_MSG_COUNT    = 8'h01;     // 单帧封装 1 条串口内容
+    localparam [15:0] C_MAX_CONTENT_LEN = 16'd1450;  // 10B 头 + 1440B 数据（DEC-12）
 
     /*
      状态编码（三段式 FSM）：IDLE 等帧首，RECV 缓存并统计内容长度，
      DROP 等输入帧尾，OUT_HDR 输出 4B 数据头，OUT_DATA 输出缓存内容。
     */
-    localparam [3:0] UART_HDR_STATE_IDLE     = 4'd0  // 等待帧首 sof
-    localparam [3:0] UART_HDR_STATE_RECV     = 4'd1  // 缓存内部格式内容
-    localparam [3:0] UART_HDR_STATE_DROP     = 4'd2  // 超长整帧丢弃
-    localparam [3:0] UART_HDR_STATE_OUT_HDR  = 4'd3  // 输出 4B Payload 数据头
-    localparam [3:0] UART_HDR_STATE_OUT_DATA = 4'd4  // 输出 4B 头后的内容
+    localparam [3:0] UART_HDR_STATE_IDLE     = 4'd0;  // 等待帧首 sof
+    localparam [3:0] UART_HDR_STATE_RECV     = 4'd1;  // 缓存内部格式内容
+    localparam [3:0] UART_HDR_STATE_DROP     = 4'd2;  // 超长整帧丢弃
+    localparam [3:0] UART_HDR_STATE_OUT_HDR  = 4'd3;  // 输出 4B Payload 数据头
+    localparam [3:0] UART_HDR_STATE_OUT_DATA = 4'd4;  // 输出 4B 头后的内容
 
     wire        content_over;   // 内容长度达到 1450B 上限
     wire        fifo_over;      // 2048B 缓存写满
@@ -104,11 +104,11 @@ module uart_payload_hdr (
     assign out_valid     = out_ready && out_phase;                          // 下游就绪才输出
     assign out_sof       = out_valid && out_hdr && (hdr_idx == 2'd0);       // F2 字节置帧首
     assign out_eof       = out_valid && out_data && (content_left == 16'd1);
-    assign uart_ctrl_out = {out_sof, out_eof, out_valid};                   // 内部格式控制位组合
-    assign uart_data_out = out_hdr ? hdr_byte : fifo_rdata;                 // 数据头字节或内容字节
-    assign payload_len   = last_len;                                        // 本帧数据内容长度输出
-    assign pkt_cnt       = pkt_cnt_r;                                       // 成功帧计数输出
-    assign drop_cnt      = drop_cnt_r;                                      // 丢弃帧计数输出
+    assign uart_ctrl_out = {out_sof, out_eof, out_valid};    // 内部格式控制位组合
+    assign uart_data_out = out_hdr ? hdr_byte : fifo_rdata;  // 数据头字节或内容字节
+    assign payload_len   = last_len;                         // 本帧数据内容长度输出
+    assign pkt_cnt       = pkt_cnt_r;                        // 成功帧计数输出
+    assign drop_cnt      = drop_cnt_r;                       // 丢弃帧计数输出
 
     /*
      4B 数据头按 A1 附.2 拼装：F2 + 报文个数 n + 长度高字节 + 长度低字节；

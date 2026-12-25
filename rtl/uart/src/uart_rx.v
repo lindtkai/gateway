@@ -51,9 +51,9 @@ module uart_rx #(
      读协议状态编码：IDLE 等待帧长 FIFO 非空，LEN 锁存本帧字节数，
      DATA 逐字节输出并递减剩余计数；帧长 0 帧在 DATA 态直接返回 IDLE。
     */
-    localparam [2:0] UART_RX_STATE_IDLE = 3'd0  // 等待帧长 FIFO 非空
-    localparam [2:0] UART_RX_STATE_LEN  = 3'd1  // 锁存帧长并切换到数据输出
-    localparam [2:0] UART_RX_STATE_DATA = 3'd2  // 逐字节输出字节 FIFO 内容
+    localparam [2:0] UART_RX_STATE_IDLE = 3'd0;  // 等待帧长 FIFO 非空
+    localparam [2:0] UART_RX_STATE_LEN  = 3'd1;  // 锁存帧长并切换到数据输出
+    localparam [2:0] UART_RX_STATE_DATA = 3'd2;  // 逐字节输出字节 FIFO 内容
 
     /*
      asy_uart_rx 输出接口：rx_data_rdata / rx_length_data 为 FWFT 组合输出，
@@ -124,11 +124,11 @@ module uart_rx #(
     */
     assign rx_length_rden = (cur_state == UART_RX_STATE_IDLE) && !rx_length_empty;
     assign rx_data_rden   = (cur_state == UART_RX_STATE_DATA) && !rx_data_empty && out_ready;
-    assign uart_data      = rx_data_rdata;                                 // FWFT 输出直连原 IP 格式数据
-    assign uart_valid     = rx_data_rden;                                  // 读使能即本字节有效
+    assign uart_data      = rx_data_rdata;  // FWFT 输出直连原 IP 格式数据
+    assign uart_valid     = rx_data_rden;   // 读使能即本字节有效
     assign uart_sof       = uart_valid && (rx_frame_left == rx_frame_total);
-    assign uart_eof       = uart_valid && (rx_frame_left == 11'd1);        // 末字节置位帧结束
-    assign uart_ctrl      = {uart_sof, uart_eof, uart_valid};              // A1 附.5 控制位组合
+    assign uart_eof       = uart_valid && (rx_frame_left == 11'd1);  // 末字节置位帧结束
+    assign uart_ctrl      = {uart_sof, uart_eof, uart_valid};        // A1 附.5 控制位组合
 
     /*
      状态寄存器与帧长计数器：LEN 态锁存帧长，DATA 态每成功读出 1 字节递减，

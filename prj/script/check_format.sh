@@ -2,7 +2,7 @@
 #===============================================================================
 # 文件名  : check_format.sh
 # 功能    : 质量门禁 11 —— 缩进与代码排版（§4.1/§4.2/§4.3、§11、§17）
-#           依据 doc/00-engineering/fpga编写代码规范.md v1.10
+#           依据 doc/00-engineering/fpga编写代码规范.md v1.12
 # 用法    : ./prj/script/check_format.sh [目录...]   # 缺省检查 rtl sim
 # 退出码  : 0 = 通过, 1 = 存在违规
 # 环境    : Windows 下用 Git Bash 执行，调用方式：
@@ -86,6 +86,10 @@ for (const f of files.sort()) {
       if (/^end\s*$/.test(l)) errs.push(ln + ' end 落在第 0 列（§4.1）');
     }
     if (/\s+[,;]/.test(c)) errs.push(ln + ' 行尾 ,/; 前填空格（§4.3）');
+    // §4.3 v1.12：localparam 声明行尾注释不得吞掉 ;（模块参数列表 parameter 由逗号分隔，末项无分号）
+    if (/^\s*localparam\b/.test(l) && l.indexOf('//') >= 0 && !/;\s*\/\//.test(l)) {
+      errs.push(ln + ' localparam 声明行尾 ; 被 // 注释吞掉（§4.3）');
+    }
     const lead = (l.match(/^ */) || [''])[0].length;
     if (/\b(always|initial)\b/.test(c) && /\bbegin\b/.test(c)) {
       let j = i + 1;

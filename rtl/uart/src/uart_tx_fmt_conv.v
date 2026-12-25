@@ -51,21 +51,21 @@ module uart_tx_fmt_conv (
      头部常量与长度边界：14B 内部头 = 4B 数据头 + 2B 通道 + 8B 时间戳；
      数据头长度字段为 10 + 净荷长度，范围 11..1450B（DEC-12）。
     */
-    localparam [7:0]  C_CHANNEL_UART = 8'hF2     // A1 附.2 串口通道标识
-    localparam [7:0]  C_MSG_COUNT    = 8'h01     // 单条串口内容报文个数
-    localparam [3:0]  C_HDR_BYTES    = 4'd14     // 需剥离的内部头总字节数
-    localparam [15:0] C_MIN_CONTENT  = 16'd11    // 最短串口内容 10+1 字节
-    localparam [15:0] C_MAX_CONTENT  = 16'd1450  // 最长串口内容 10+1440 字节
+    localparam [7:0]  C_CHANNEL_UART = 8'hF2;     // A1 附.2 串口通道标识
+    localparam [7:0]  C_MSG_COUNT    = 8'h01;     // 单条串口内容报文个数
+    localparam [3:0]  C_HDR_BYTES    = 4'd14;     // 需剥离的内部头总字节数
+    localparam [15:0] C_MIN_CONTENT  = 16'd11;    // 最短串口内容 10+1 字节
+    localparam [15:0] C_MAX_CONTENT  = 16'd1450;  // 最长串口内容 10+1440 字节
 
     /*
      状态编码（三段式 FSM）：IDLE 等帧首，HDR 解析并校验 14B 头，
      RECV 缓存净荷，DROP 跳过越界帧，OUT 向串口发送核心输出净荷流。
     */
-    localparam [3:0] UART_TXCVT_STATE_IDLE  = 4'd0  // 等待帧首 sof
-    localparam [3:0] UART_TXCVT_STATE_HDR   = 4'd1  // 解析并校验 14B 内部头
-    localparam [3:0] UART_TXCVT_STATE_RECV  = 4'd2  // 缓存 1~1440B 净荷
-    localparam [3:0] UART_TXCVT_STATE_DROP  = 4'd3  // 非法帧整帧丢弃
-    localparam [3:0] UART_TXCVT_STATE_OUT   = 4'd4  // 输出原 IP 格式净荷
+    localparam [3:0] UART_TXCVT_STATE_IDLE  = 4'd0;  // 等待帧首 sof
+    localparam [3:0] UART_TXCVT_STATE_HDR   = 4'd1;  // 解析并校验 14B 内部头
+    localparam [3:0] UART_TXCVT_STATE_RECV  = 4'd2;  // 缓存 1~1440B 净荷
+    localparam [3:0] UART_TXCVT_STATE_DROP  = 4'd3;  // 非法帧整帧丢弃
+    localparam [3:0] UART_TXCVT_STATE_OUT   = 4'd4;  // 输出原 IP 格式净荷
 
     wire        in_valid;        // 输入有效位
     wire        in_sof;          // 输入帧首指示
@@ -103,30 +103,30 @@ module uart_tx_fmt_conv (
      头字段校验与越界判据：F2 通道标识、n=1、长度落在 11..1450B；
      越界条件拆成组合项，避免单行表达式过长（规范 v1.11 §4.1）。
     */
-    assign in_valid      = uart_ctrl_in[0];                                 // 输入 valid 位
-    assign in_sof        = uart_ctrl_in[2];                                 // 输入 sof 位
-    assign in_eof        = uart_ctrl_in[1];                                 // 输入 eof 位
-    assign in_hdr        = (cur_state == UART_TXCVT_STATE_HDR);             // 头解析阶段指示
-    assign in_recv       = (cur_state == UART_TXCVT_STATE_RECV);            // 净荷接收阶段指示
-    assign out_data      = (cur_state == UART_TXCVT_STATE_OUT);             // 净荷输出阶段指示
+    assign in_valid      = uart_ctrl_in[0];                       // 输入 valid 位
+    assign in_sof        = uart_ctrl_in[2];                       // 输入 sof 位
+    assign in_eof        = uart_ctrl_in[1];                       // 输入 eof 位
+    assign in_hdr        = (cur_state == UART_TXCVT_STATE_HDR);   // 头解析阶段指示
+    assign in_recv       = (cur_state == UART_TXCVT_STATE_RECV);  // 净荷接收阶段指示
+    assign out_data      = (cur_state == UART_TXCVT_STATE_OUT);   // 净荷输出阶段指示
     assign hdr_ch_id     = (hdr_idx == 4'd0) && (uart_data_in != C_CHANNEL_UART);
     assign hdr_ch_n      = (hdr_idx == 4'd1) && (uart_data_in != C_MSG_COUNT);
-    assign hdr_chk       = hdr_ch_id || hdr_ch_n;                           // 通道标识或报文个数非法
-    assign hdr_bad       = in_hdr && in_valid && hdr_chk;                   // 头阶段检出非法字段
-    assign payload_over  = in_valid && (payload_len >= 16'd1440);           // 单帧净荷 1440B 上限
-    assign fifo_over     = in_valid && fifo_full;                           // 2048B 缓存写满
-    assign recv_overflow = payload_over || fifo_over;                       // 越界整帧丢弃条件
-    assign wr_allow      = in_recv && in_valid && !recv_overflow;           // 正常接收写入缓存
-    assign in_ready      = !out_data && !recv_overflow;                     // 输出或丢弃阶段不接受新帧
-    assign out_valid     = out_ready && out_data;                           // 下游就绪输出净荷
-    assign out_sof       = out_valid && (payload_left == payload_total);    // 首字节置帧起始
-    assign out_eof       = out_valid && (payload_left == 16'd1);            // 末字节置帧结束
-    assign uart_ctrl_out = {out_sof, out_eof, out_valid};                   // 原 IP 格式控制位
-    assign uart_data_out = fifo_rdata;                                      // 净荷字节直连输出
-    assign dst_channel   = dst_channel_r;                                   // 目的通道输出
-    assign rx_byte_cnt   = rx_byte_cnt_r;                                   // 净荷字节计数输出
-    assign rx_drop_cnt   = rx_drop_cnt_r;                                   // 丢弃帧计数输出
-    assign rx_frame_cnt  = rx_frame_cnt_r;                                  // 成功帧计数输出
+    assign hdr_chk       = hdr_ch_id || hdr_ch_n;                         // 通道标识或报文个数非法
+    assign hdr_bad       = in_hdr && in_valid && hdr_chk;                 // 头阶段检出非法字段
+    assign payload_over  = in_valid && (payload_len >= 16'd1440);         // 单帧净荷 1440B 上限
+    assign fifo_over     = in_valid && fifo_full;                         // 2048B 缓存写满
+    assign recv_overflow = payload_over || fifo_over;                     // 越界整帧丢弃条件
+    assign wr_allow      = in_recv && in_valid && !recv_overflow;         // 正常接收写入缓存
+    assign in_ready      = !out_data && !recv_overflow;                   // 输出或丢弃阶段不接受新帧
+    assign out_valid     = out_ready && out_data;                         // 下游就绪输出净荷
+    assign out_sof       = out_valid && (payload_left == payload_total);  // 首字节置帧起始
+    assign out_eof       = out_valid && (payload_left == 16'd1);          // 末字节置帧结束
+    assign uart_ctrl_out = {out_sof, out_eof, out_valid};                 // 原 IP 格式控制位
+    assign uart_data_out = fifo_rdata;                                    // 净荷字节直连输出
+    assign dst_channel   = dst_channel_r;                                 // 目的通道输出
+    assign rx_byte_cnt   = rx_byte_cnt_r;                                 // 净荷字节计数输出
+    assign rx_drop_cnt   = rx_drop_cnt_r;                                 // 丢弃帧计数输出
+    assign rx_frame_cnt  = rx_frame_cnt_r;                                // 成功帧计数输出
 
     sync_fifo #(
     .C_DATA_WIDTH (8)   // 净荷字节宽度

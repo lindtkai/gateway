@@ -53,11 +53,11 @@ module uart_rx_fmt_conv (
      状态编码（三段式 FSM，§11）：IDLE 等帧首，RECV 写缓存并统计长度，
      DROP 跳过越界帧余下字节，OUT_HDR 输出 10B 通道与时间戳，OUT_DATA 输出净荷。
     */
-    localparam [3:0] UART_CVT_STATE_IDLE     = 4'd0  // 等待帧首 sof
-    localparam [3:0] UART_CVT_STATE_RECV     = 4'd1  // 接收净荷并写 2048B 缓存
-    localparam [3:0] UART_CVT_STATE_DROP     = 4'd2  // 整帧丢弃直到输入 eof
-    localparam [3:0] UART_CVT_STATE_OUT_HDR  = 4'd3  // 输出 2B 通道与 8B 时间戳
-    localparam [3:0] UART_CVT_STATE_OUT_DATA = 4'd4  // 从缓存输出 1~1440B 净荷
+    localparam [3:0] UART_CVT_STATE_IDLE     = 4'd0;// 等待帧首 sof
+    localparam [3:0] UART_CVT_STATE_RECV     = 4'd1;// 接收净荷并写 2048B 缓存
+    localparam [3:0] UART_CVT_STATE_DROP     = 4'd2;// 整帧丢弃直到输入 eof
+    localparam [3:0] UART_CVT_STATE_OUT_HDR  = 4'd3;// 输出 2B 通道与 8B 时间戳
+    localparam [3:0] UART_CVT_STATE_OUT_DATA = 4'd4;// 从缓存输出 1~1440B 净荷
 
     wire        payload_over;    // 净荷字节数达到 1440B 上限
     wire        fifo_over;       // 2048B 缓存写满
